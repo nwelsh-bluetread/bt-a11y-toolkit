@@ -236,7 +236,7 @@ export function conformanceText(c: Conformance): string {
   const status = c.conformant
     ? `All ${c.applicable} applicable criteria pass.`
     : `So far ${c.pass} of ${c.applicable} applicable criteria pass${c.fail ? `; ${c.fail} fail` : ""}${c.notVerified ? `${c.fail ? " and" : ";"} ${c.notVerified} ${c.notVerified === 1 ? "isn't" : "aren't"} verified yet` : ""}.`;
-  return `WCAG conformance is all or nothing: to meet Level ${c.level}, every applicable Level ${c.levels} criterion must pass. There is no partial pass. Criteria that don't apply (N/A or web only) count as met. ${status}`;
+  return `WCAG conformance is all or nothing. To meet Level ${c.level}, every applicable Level ${c.levels} criterion must pass. There is no partial pass. Criteria that don't apply (N/A or web only) count as met. ${status}`;
 }
 
 export function formatConformanceMarkdown(coverage: Coverage): string {
@@ -305,7 +305,7 @@ export function formatCoverageMarkdown(coverage: Coverage): string {
   }
   lines.push("");
   lines.push(
-    "> **N/A: no such content** means testers marked the criterion's checks not applicable because the app has nothing it covers (for example, no audio or video). **Web only** means the criterion doesn't apply to native apps (for example, Bypass Blocks), so it isn't tested there. Neither counts for or against the score. **Scan clear — verify** means an automated check covers this criterion and found nothing. Automated checks only see part of each criterion, so it still needs manual confirmation. **Not reviewed** next to a failure counts screens where the scan found the issue but no tester has tested the rest of that screen yet.",
+    "> **N/A: no such content** means testers marked the criterion's checks not applicable because the app has nothing it covers (ex: no audio or video). **Web only** means the criterion doesn't apply to native apps (ex: Bypass Blocks), so it isn't tested there. **Scan clear — verify** means an automated check covers this criterion and found nothing. Automated checks only see part of each criterion, so it still needs manual confirmation. **Not reviewed** next to a failure counts screens where the scan found the issue but no tester has tested the rest of that screen yet.",
   );
 
   for (const principle of Object.values(WCAG_PRINCIPLES)) {

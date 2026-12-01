@@ -133,7 +133,6 @@ export function buildSummaryData(
     ...(Object.keys(assessment.wcag).length
       ? {
           levelPassing: assessment.wcag,
-          levelNote: `Of the WCAG criteria verified so far at each level (code scan and manual checklist), the share with no failures. Criteria not yet verified aren't counted${project.targetLevel === "AAA" ? "" : `; levels above ${project.targetLevel} weren't assessed`}.`,
         }
       : {}),
     severityGuide: { note: SEVERITY_NOTE, levels: SEVERITY_MEANING, sources: severitySourcesFor(assessment.findings) },

@@ -235,7 +235,7 @@ function render(data) {
       ${conf ? `<p class="conf-callout">${esc(conf.text)}</p>` : ''}
       <table><thead><tr><th scope="col">Level</th>${LEVEL_COLS.map(([, l]) => `<th scope="col" class="num">${l}</th>`).join('')}<th scope="col" class="num">Criteria</th></tr></thead>
       <tbody>${data.levelResults.map((l) => `<tr><td>Level ${esc(l.level)}</td>${LEVEL_COLS.map(([k]) => `<td class="num">${l.counts[k]}</td>`).join('')}<td class="num">${l.total}</td></tr>`).join('')}</tbody></table>
-      <p class="fine"><strong>N/A</strong>: the app has none of the content the criterion covers (for example, no audio or video). <strong>Web only</strong>: the criterion applies to websites, not native apps (for example, Bypass Blocks). Neither counts for or against the score, and both count as met for conformance. <strong>Not yet verified</strong>: testing isn't finished for this criterion on every platform.</p>
+      <p class="fine"><strong>N/A</strong>: the app has none of the content the criterion covers (ex: no audio or video). <strong>Web only</strong>: the criterion applies to websites, not native apps (ex: Bypass Blocks for screenreader). <strong>Not yet verified</strong>: testing isn't finished for this criterion on every platform.</p>
     </section>` : '';
 
   const reference = () => PRINCIPLES.map((p, pi) => {
@@ -270,7 +270,7 @@ function render(data) {
       <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Weight</th><th scope="col" class="num">Deduction</th></tr></thead>
       <tbody>${deduction.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${s.n}</td><td class="num">${s.weight}</td><td class="num">−${s.d}</td></tr>`).join('')}
       <tr class="total"><td>Raw total</td><td class="num">${total}</td><td class="num muted">—</td><td class="num">−${deduction.reduce((a, s) => a + s.d, 0)}</td></tr></tbody></table>
-      <p class="fine">This score starts at 100. The raw deduction is normalized against the number of elements evaluated, so small pages aren't over-penalized.</p>
+      <p class="fine">This score starts at 100 and subtracts the weighted deductions for each severity level.</p>
     </div>` : '';
 
   const sg = data.severityGuide;
@@ -297,7 +297,7 @@ function render(data) {
   const criteriaRows = [...criteria.values()].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || a.id.localeCompare(b.id, undefined, { numeric: true }));
   const criteriaTable = `
     <section class="card wide">
-      <h3>Failing WCAG success criteria</h3>
+      <h3>Failing WCAG success criteria and where it fails</h3>
       <table><thead><tr><th scope="col">Criterion</th><th scope="col">Level</th><th scope="col">Worst severity</th><th scope="col" class="num">Findings</th><th scope="col">Fails on</th></tr></thead>
       <tbody>${criteriaRows.map((c) => `<tr><td><code>${esc(c.id)}</code>${c.inferred ? '*' : ''} ${esc(c.name)}</td><td>${esc(c.level)}</td><td>${badge(c.severity)}</td><td class="num">${c.n}</td>
         <td class="pages">${[...c.pages].map((p) => esc(pageLabel(p))).join('<br>')}</td></tr>`).join('')}</tbody></table>
@@ -415,7 +415,7 @@ function render(data) {
       <p class="score-big"><strong>${esc(data.overallScore)}</strong><span>/ 100</span><span class="conf-pill">${confLabel}</span></p>
       <span class="score-track" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Number(data.overallScore)))}%"></span></span>
       <p class="score-note">${conf
-        ? `Not a pass mark: it counts remaining issues, weighted by severity. Level ${esc(conf.level)} is all or nothing: every applicable criterion must pass. <strong>${conf.pass} of ${conf.applicable}</strong> pass today.`
+        ? `Level ${esc(conf.level)} is all or nothing: every applicable criterion must pass. <strong>${conf.pass} of ${conf.applicable}</strong> pass today.`
         : `${esc(data.scoreNote ?? 'Starts at 100; every issue lowers it, weighted by severity.')} ${failing.length} of 4 principles need remediation for Level ${level}.`}</p>` : `
       <p class="eyebrow">Overall status</p>
       <p class="status-big">${confLabel}</p>
@@ -423,8 +423,6 @@ function render(data) {
     </div>
     ${tiles.map((t) => `<div class="tile"><p class="big">${t.n}</p><p>${t.sev ? `<span class="dot sev-${t.sev}" aria-hidden="true"></span>` : ''}${t.label}</p></div>`).join('')}
   </section>
-
-  ${data.keyTakeaway ? `<p class="takeaway"><span class="eyebrow">Key takeaway</span>${esc(data.keyTakeaway)}</p>` : ''}
 
   <div class="cover-grid">
     <section class="card chart">
@@ -448,7 +446,7 @@ function render(data) {
 
   <div class="page-break"></div>
   <h2>WCAG 2.2 Level ${level} reference</h2>
-  <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this audit found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? '<strong>Pass</strong>: tested on every platform with no failures. <strong>N/A</strong>: the app has none of that content (for example, no audio or video). <strong>Web only</strong>: applies to websites, not native apps. <strong>Not yet verified</strong>: testing isn\'t finished. A pass reflects this audit\'s testing; it isn\'t a guarantee of conformance.' : "A blank result means nothing surfaced in this audit's testing; it isn't a guarantee of conformance."}</p>
+  <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this audit found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? '<strong>Pass</strong>: tested on every platform with no failures. <strong>N/A</strong>: the app has none of that content (ex: no audio or video). <strong>Web only</strong>: applies to websites, not native apps. <strong>Not yet verified</strong>: testing isn\'t finished. A pass reflects this audit\'s testing; it isn\'t a guarantee of conformance.' : "A blank result means nothing surfaced in this audit's testing; it isn't a guarantee of conformance."}</p>
   ${reference()}
 
   ${quickWins}

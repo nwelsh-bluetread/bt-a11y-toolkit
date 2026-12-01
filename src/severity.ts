@@ -7,10 +7,10 @@
 import type { Finding, Severity } from "./types.js";
 
 export const SEVERITY_MEANING: Record<Severity, string> = {
-  critical: "Blocks the task: someone can't finish it at all (e.g. font scaling turned off app-wide).",
-  high: "A major barrier that's hard to work around (e.g. a button with no name, a field with no label).",
-  medium: "A real problem with a workaround, or one that affects fewer people (e.g. a button that doesn't announce its role).",
-  low: "Minor friction (e.g. heading-styled text not marked as a heading).",
+  critical: "Blocks the task: someone can't finish it at all (ex: font scaling turned off app-wide).",
+  high: "A major barrier that's hard to work around (ex: a button with no name, a field with no label).",
+  medium: "A real problem with a workaround (ex: a button that doesn't announce its role).",
+  low: "Minor friction (ex: header text not marked as a heading).",
 };
 
 /** Where each kind of finding gets its severity. */
@@ -28,11 +28,11 @@ export const SEVERITY_SOURCES: Array<{ key: string; source: string; how: string 
     source: "BrowserStack App Accessibility",
     how: "BrowserStack's own severity: Critical → Critical, Serious → High, Moderate → Medium, Minor → Low.",
   },
-  { key: "manual", source: "Manual testing", how: "The severity the tester chose. An issue written without one is Low. A check marked failed with no description at all uses that check's default severity." },
+  { key: "manual", source: "Manual testing", how: "The severity the engineer chose." },
 ];
 
 export const SEVERITY_NOTE =
-  "WCAG has no severity scale; it only says pass or fail. A criterion fails if it has any finding, whatever the severity. Severity sets the order to fix things in and how much each finding lowers the score.";
+  "WCAG has no severity scale, it only says pass or fail. A criterion fails if it has any finding, whatever the severity. Severity sets the order to fix things in and how much each finding lowers the score. This is up to the engineer's judgement.";
 
 /** The sources this audit's findings came from (manual testing is always listed). */
 export function severitySourcesFor(findings: Finding[]): Array<{ source: string; how: string }> {
