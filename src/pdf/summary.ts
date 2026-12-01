@@ -61,7 +61,6 @@ export interface SummaryData {
   severityGuide?: { note: string; levels: Record<string, string>; sources: Array<{ source: string; how: string }> };
   keyTakeaway: string;
   principleSummaries: Record<string, string>;
-  scorecard: Array<{ category: string; score: number; priority: string; findings: number }>;
   findings: SummaryFinding[];
   /** Each in-scope criterion's result across platforms, shown in the WCAG reference table. */
   criteriaResults?: Record<string, { result: CriterionResult; reason?: string; note?: string }>;
@@ -138,12 +137,6 @@ export function buildSummaryData(
     severityGuide: { note: SEVERITY_NOTE, levels: SEVERITY_MEANING, sources: severitySourcesFor(assessment.findings) },
     keyTakeaway: keyTakeaway(findings, counts, platforms),
     principleSummaries: principleSummaries(findings),
-    scorecard: assessment.categories.map((c) => ({
-      category: c.category,
-      score: c.score,
-      priority: c.severity[0]!.toUpperCase() + c.severity.slice(1),
-      findings: c.findingCount,
-    })),
     findings,
     quickWins: topQuickWins(buildQuickWins(session, checklist), 5).map((w) => ({
       title: quickWinTitle(w),

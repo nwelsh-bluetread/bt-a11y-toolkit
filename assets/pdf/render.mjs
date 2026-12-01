@@ -205,11 +205,29 @@ function render(data) {
       <span class="bar-desc">${desc}</span></div>`;
   }).join('');
 
-  const phases = data.phases ?? [
+  // A phase holds at most PHASE_MAX items. A longer one is split into even parts
+  // (23 items -> 8, 8, 7), so every part has 5-10 items. Phases past the first
+  // three are listed under "Later phases".
+  const PHASE_MAX = 10;
+  const splitPhase = (p) => {
+    const parts = Math.ceil(p.items.length / PHASE_MAX);
+    if (parts <= 1) return [p];
+    const size = Math.ceil(p.items.length / parts);
+    return Array.from({ length: parts }, (_, k) => ({
+      ...p, part: `part ${k + 1} of ${parts}`, items: p.items.slice(k * size, (k + 1) * size),
+    }));
+  };
+  const phases = (data.phases ?? [
     { title: 'Remove blockers', items: groupFindings(findings.filter((f) => f.severity === 'critical')).map(groupLabel) },
     { title: 'Fix high-impact barriers', items: groupFindings(findings.filter((f) => f.severity === 'high')).map(groupLabel) },
     { title: 'Polish and harden', items: groupFindings(findings.filter((f) => ['medium', 'low'].includes(f.severity))).map(groupLabel) },
-  ].filter((p) => p.items.length);
+  ]).filter((p) => p.items.length).flatMap(splitPhase);
+  const phaseCard = (p, i) => `
+    <section class="card phase">
+      <p class="eyebrow mono">Phase ${i + 1}${p.part ? ` · ${p.part}` : ''}${p.duration ? ` · ${esc(p.duration)}` : ''}</p>
+      <h3>${esc(p.title)}</h3>
+      <ul>${p.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    </section>`;
 
   const topGroups = groupFindings(findings).slice(0, data.topPriorityCount ?? 5);
 
@@ -242,7 +260,7 @@ function render(data) {
     const rows = Object.entries(WCAG).filter(([id, [, lv]]) => id.startsWith(`${pi + 1}.`) && levels.includes(lv));
     return `
     <section class="card wide ref">
-      <h3><span class="letter sm" aria-hidden="true">${p.key}</span> ${p.name}</h3>
+      <h3><span class="letter sm" aria-hidden="true">${p.key}</span> ${p.name} <span class="muted">(${rows.length})</span></h3>
       <table><thead><tr><th scope="col">Criterion</th><th scope="col">Level</th><th scope="col">What it means</th><th scope="col">This audit</th></tr></thead>
       <tbody>${rows.map(([id, [name, lv, desc]]) => {
         const c = criteria.get(id);
@@ -302,15 +320,6 @@ function render(data) {
       <tbody>${criteriaRows.map((c) => `<tr><td><code>${esc(c.id)}</code>${c.inferred ? '*' : ''} ${esc(c.name)}</td><td>${esc(c.level)}</td><td>${badge(c.severity)}</td><td class="num">${c.n}</td>
         <td class="pages">${[...c.pages].map((p) => esc(pageLabel(p))).join('<br>')}</td></tr>`).join('')}</tbody></table>
     </section>`;
-
-  const scorecard = data.scorecard ? `
-    <section class="card wide">
-      <h3>Scorecard by category</h3>
-      <table><thead><tr><th scope="col">Category</th><th scope="col">Score</th><th scope="col">Priority</th><th scope="col" class="num">Findings</th></tr></thead>
-      <tbody>${data.scorecard.map((r) => `<tr><td>${esc(r.category)}</td>
-        <td><span class="mini-track" aria-hidden="true"><span style="width:${r.score}%"></span></span> ${r.score}%</td>
-        <td>${badge(String(r.priority).toLowerCase())}</td><td class="num">${r.findings}</td></tr>`).join('')}</tbody></table>
-    </section>` : '';
 
   const pc = data.platformComparison;
   const platformSection = pc ? `
@@ -453,20 +462,20 @@ function render(data) {
 
   <section class="keep">
   <h2>Recommended remediation path</h2>
-  <div class="phases">${phases.map((p, i) => `
-    <section class="card phase">
-      <p class="eyebrow mono">Phase ${i + 1}${p.duration ? ` · ${esc(p.duration)}` : ''}</p>
-      <h3>${esc(p.title)}</h3>
-      <ul>${p.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-    </section>`).join('')}</div>
+  <div class="phases">${phases.slice(0, 3).map(phaseCard).join('')}</div>
   </section>
+  ${phases.length > 3 ? `
+  <section class="keep">
+  <h2>Later phases</h2>
+  <p class="ref-intro">Start these once the first three phases are done.</p>
+  <div class="phases">${phases.slice(3).map((p, i) => phaseCard(p, i + 3)).join('')}</div>
+  </section>` : ''}
 
   <h2>Detailed results</h2>
   <div class="grid">${levelPassing}${scoreTable}</div>
   ${severityCard}
   ${levelTable}
   ${criteriaTable}
-  ${scorecard}
   ${sharedTable}
   ${blockedTable}
 
@@ -613,8 +622,6 @@ tr { break-inside: avoid; }
 .num { text-align: right; }
 tr.total td { font-weight: 600; border-bottom: 0; }
 td.pages { font-family: var(--mono); font-size: 7.5pt; color: var(--muted); }
-.mini-track { display: inline-block; width: 60px; height: 6px; background: #e6ecf3; border-radius: 3px; vertical-align: middle; margin-right: 6px; overflow: hidden; }
-.mini-track span { display: block; height: 100%; background: var(--pass-ink); }
 
 .detail-h { margin: 18px 0 8px; font-size: 14pt; break-after: avoid; }
 .conf-callout { margin: 8px 0 10px; padding: 8px 12px; border-left: 4px solid var(--critical); background: var(--fail-bg); border-radius: 0 6px 6px 0; font-size: 8.5pt; }
@@ -628,6 +635,8 @@ td.pages { font-family: var(--mono); font-size: 7.5pt; color: var(--muted); }
 .finding dl { display: grid; grid-template-columns: 0.75in 1fr; gap: 4px 10px; margin: 0; font-size: 8.5pt; }
 .finding dt { color: var(--muted); font-weight: 600; font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 1px; }
 .finding dd { margin: 0; }
+.finding dd ul { margin: 0; padding-left: 16px; }
+.finding dd li + li { margin-top: 6px; }
 footer { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line); }
 `;
 
