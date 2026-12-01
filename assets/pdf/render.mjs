@@ -205,28 +205,20 @@ function render(data) {
       <span class="bar-desc">${desc}</span></div>`;
   }).join('');
 
-  // A phase holds at most PHASE_MAX items. A longer one is split into even parts
-  // (23 items -> 8, 8, 7), so every part has 5-10 items. Phases past the first
-  // three are listed under "Later phases".
+  // Each phase lists at most PHASE_MAX items; the rest are counted in a note,
+  // since every finding is listed in full under Findings.
   const PHASE_MAX = 10;
-  const splitPhase = (p) => {
-    const parts = Math.ceil(p.items.length / PHASE_MAX);
-    if (parts <= 1) return [p];
-    const size = Math.ceil(p.items.length / parts);
-    return Array.from({ length: parts }, (_, k) => ({
-      ...p, part: `part ${k + 1} of ${parts}`, items: p.items.slice(k * size, (k + 1) * size),
-    }));
-  };
   const phases = (data.phases ?? [
     { title: 'Remove blockers', items: groupFindings(findings.filter((f) => f.severity === 'critical')).map(groupLabel) },
     { title: 'Fix high-impact barriers', items: groupFindings(findings.filter((f) => f.severity === 'high')).map(groupLabel) },
     { title: 'Polish and harden', items: groupFindings(findings.filter((f) => ['medium', 'low'].includes(f.severity))).map(groupLabel) },
-  ]).filter((p) => p.items.length).flatMap(splitPhase);
+  ]).filter((p) => p.items.length);
   const phaseCard = (p, i) => `
     <section class="card phase">
-      <p class="eyebrow mono">Phase ${i + 1}${p.part ? ` · ${p.part}` : ''}${p.duration ? ` · ${esc(p.duration)}` : ''}</p>
+      <p class="eyebrow mono">Phase ${i + 1}${p.duration ? ` · ${esc(p.duration)}` : ''}</p>
       <h3>${esc(p.title)}</h3>
-      <ul>${p.items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+      <ul>${p.items.slice(0, PHASE_MAX).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+      ${p.items.length > PHASE_MAX ? `<p class="more">+ ${p.items.length - PHASE_MAX} more in the detailed findings</p>` : ''}
     </section>`;
 
   const topGroups = groupFindings(findings).slice(0, data.topPriorityCount ?? 5);
@@ -462,14 +454,8 @@ function render(data) {
 
   <section class="keep">
   <h2>Recommended remediation path</h2>
-  <div class="phases">${phases.slice(0, 3).map(phaseCard).join('')}</div>
+  <div class="phases">${phases.map(phaseCard).join('')}</div>
   </section>
-  ${phases.length > 3 ? `
-  <section class="keep">
-  <h2>Later phases</h2>
-  <p class="ref-intro">Start these once the first three phases are done.</p>
-  <div class="phases">${phases.slice(3).map((p, i) => phaseCard(p, i + 3)).join('')}</div>
-  </section>` : ''}
 
   <h2>Detailed results</h2>
   <div class="grid">${levelPassing}${scoreTable}</div>
