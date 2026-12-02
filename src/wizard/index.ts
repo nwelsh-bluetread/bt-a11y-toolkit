@@ -13,7 +13,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
-import { applyContext, mergeContexts, parseNavigationMap, UNLISTED_GROUP, type NavigationContext } from "../context.js";
+import { applyContext, mergeContexts, modalsByScreen, parseModals, parseNavigationMap, UNLISTED_GROUP, type NavigationContext } from "../context.js";
 import { MANUAL_CHECKLIST, TEST_MODES, TEST_PASSES, type AuditTarget, type ChecklistItem } from "../checklist.js";
 import { isReactNativeProject, RN_RULES, type CodeScanResult } from "../code-scan/react-native.js";
 import { FEATURE_LABEL, isFile, screensFromUrls, type ScreenDiscovery, type ScreenInfo } from "../code-scan/screens.js";
@@ -336,7 +336,8 @@ async function screenReaderTest(deps: WizardDeps, session: AuditSession | undefi
 export function writeChecklistFiles(cwd: string, session: AuditSession): { groups: PlannedGroup[]; previous: ParsedChecklist } {
   const previous = loadChecklist(cwd, session.screens.map((s) => s.name));
   // Keep screens testers added in the checklist (e.g. the nav bar) when it's regenerated.
-  const groups = planChecklist(withAddedScreens(session.screens, previous), session.project.targets, session.project.targetLevel);
+  const screens = withAddedScreens(session.screens, previous);
+  const groups = planChecklist(screens, session.project.targets, session.project.targetLevel);
   writeFileSync(
     checklistPath(cwd),
     renderChecklist({
@@ -346,6 +347,7 @@ export function writeChecklistFiles(cwd: string, session: AuditSession): { group
       runs: session.automated,
       previous,
       contextFiles: session.context?.files,
+      contextModals: modalsByScreen(contextDocs(cwd, session).flatMap((text) => parseModals(text)), screens),
     }),
     "utf8",
   );
@@ -404,11 +406,16 @@ function copyContextFiles(cwd: string, files: string[]): string[] {
 }
 
 /** Re-read the context docs saved with the audit. */
-function loadContext(cwd: string, session: AuditSession): NavigationContext {
-  const docs = (session.context?.files ?? [])
+/** Text of the audit's context docs (navigation map, sitemap, notes). */
+function contextDocs(cwd: string, session: AuditSession): string[] {
+  return (session.context?.files ?? [])
     .map((f) => join(cwd, SESSION_DIR, f))
-    .filter((f) => existsSync(f) && /\.(md|markdown|txt)$/i.test(f));
-  return mergeContexts(docs.map((f) => parseNavigationMap(readFileSync(f, "utf8"))));
+    .filter((f) => existsSync(f) && /\.(md|markdown|txt)$/i.test(f))
+    .map((f) => readFileSync(f, "utf8"));
+}
+
+function loadContext(cwd: string, session: AuditSession): NavigationContext {
+  return mergeContexts(contextDocs(cwd, session).map((text) => parseNavigationMap(text)));
 }
 
 function splitPaths(value: string): string[] {

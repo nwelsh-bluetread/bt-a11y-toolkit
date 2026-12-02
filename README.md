@@ -100,6 +100,8 @@ whole audit more accurate:
 - **Easier testing.** Each screen in the checklist shows its group, its **deep
   link** (open it directly instead of tapping through the app), and **where
   it's reached from** (from the flow diagram).
+- **Modals to test on each screen.** Each screen in the checklist lists the
+  dialogs and popups that open from it, as boxes to tick once tested.
 - **Kept with the audit.** The doc is copied into `a11y-audit/context/` and
   linked at the top of the checklist.
 
@@ -107,6 +109,23 @@ The toolkit reads Markdown tables whose headings include something like
 *Route*, *Component*, and *Deep link*. Rows starting with `↳` belong to the
 tab or stack above them. It also reads Mermaid `flowchart` arrows. Other text
 is kept for people to read but isn't interpreted.
+
+Modals come from the same tables:
+
+- A row whose first cell is tagged `(dialog)`, `(modal)`, `(popup)` or
+  `(sheet)` is a modal. The first sentence of its *Notes* column says how to
+  open it.
+- A `↳` modal row opens from the page row above it. Under another modal row,
+  it's nested inside that modal.
+- A top-level modal row belongs to the page its section is named after
+  (*Scheduler dialogs* → the scheduler page). If the section says *every
+  page*, or matches no page, the modal is listed under App-wide.
+- A page row's notes can also name modals: `Modals: create user, edit user`.
+
+Modals on pages that aren't in the audit are left out. Testers can add,
+tick, or remove modals in the checklist. Ticks and additions are kept when
+the checklist is regenerated, but a removed modal that's still in the
+navigation map comes back.
 
 ### Step 3: Let the automated checks run
 

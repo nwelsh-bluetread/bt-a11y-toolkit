@@ -22,7 +22,7 @@ const ui = new Function(`${core}; return { parseDoc, serialize, screenStatus, an
   answerDiff(a: Doc, b: Doc): { changed: number; answeredA: number; answeredB: number; sameTitle: boolean };
   parseDoc(text: string): Doc;
   serialize(doc: Doc): string;
-  screenStatus(screen: Doc["screens"][number], doc: Doc): { left: number; failed: boolean; unreviewed: number };
+  screenStatus(screen: Doc["screens"][number], doc: Doc): { left: number; modalsLeft: number; failed: boolean; unreviewed: number };
 };
 
 const screens: ScreenInfo[] = [
@@ -253,6 +253,44 @@ describe("checklist GUI — screen notes", () => {
     const out = ui.serialize(doc);
     expect(out).toContain("> **Note:** first\n> **Note:** second\n> **Note:** third\n");
     expect(out.match(/^> \*\*Note:\*\*/gm)).toHaveLength(3);
+  });
+});
+
+describe("checklist GUI — modals on a screen", () => {
+  type Screen = Doc["screens"][number] & { modals: Array<{ name: string; done: boolean }>; heading: { dirty: boolean }; modalBlocks: Array<{ dirty: boolean }> };
+  const setModals = (s: Screen, modals: Screen["modals"]) => {
+    s.modals = modals;
+    s.heading.dirty = true;
+    s.modalBlocks.forEach((b) => (b.dirty = true));
+  };
+  const loginOf = (doc: Doc) => doc.screens.find((s) => s.platform === "ios" && s.name === "Login") as Screen;
+
+  it("writes Modal lines the report reads, keeps them on regenerate, and counts untested ones as left", () => {
+    const doc = ui.parseDoc(md);
+    const login = loginOf(doc);
+    const before = ui.screenStatus(login, doc);
+    expect(before.modalsLeft).toBe(0);
+    setModals(login, [
+      { name: "Forgot password — link under the form", done: true },
+      { name: "Session timeout", done: false },
+    ]);
+    const out = ui.serialize(doc);
+    expect(out).toContain("> **Modal:** [x] Forgot password — link under the form\n> **Modal:** [ ] Session timeout\n");
+    expect(ui.screenStatus(login, doc)).toMatchObject({ modalsLeft: 1, done: false });
+
+    const parsed = parseChecklist(out);
+    expect(parsed.screenMarks).toEqual([
+      { target: "ios", screen: "Login", modals: [{ name: "Forgot password — link under the form", done: true }, { name: "Session timeout", done: false }] },
+    ]);
+    const again = ui.parseDoc(out);
+    expect(ui.serialize(again)).toBe(out);
+    expect(loginOf(again).modals).toEqual(login.modals);
+
+    const regenerated = renderChecklist({ projectName: "Demo", targetLevel: "AA", groups: planChecklist(screens, ["ios", "android"], "AA"), runs, previous: parsed });
+    expect(loginOf(ui.parseDoc(regenerated)).modals).toEqual(login.modals);
+
+    setModals(loginOf(again), []);
+    expect(parseChecklist(ui.serialize(again)).screenMarks).toEqual([]);
   });
 });
 

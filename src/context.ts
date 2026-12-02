@@ -228,3 +228,184 @@ export function applyContext(code: ScreenInfo[], ctx: NavigationContext): Screen
   const unlisted = code.filter((c) => !used.has(c)).map((c) => ({ ...c, group: UNLISTED_GROUP }));
   return [...merged, ...unlisted];
 }
+
+// ── Modals ───────────────────────────────────────────────────────────────────
+
+/** A modal (dialog, popup, sheet) from a navigation map, and the page row it opens from. */
+export interface ContextModal {
+  /** "`TenantChangeModal` — Opened by Change next to the current tenant", as listed under the screen. */
+  name: string;
+  /** The page row it opens from (route name and deep link / URL), if the doc nests it under one. */
+  host?: { route: string; link?: string };
+  /** The section heading it's listed under; a top-level dialog row is matched to a page by this. */
+  section: string;
+  /** Listed as opening from every page (e.g. "Shell dialogs (every signed-in page)"). */
+  everywhere?: boolean;
+}
+
+const MODAL_TAG = /\((dialog|modal|popup|popover|alert|sheet|bottom sheet|action sheet)\)/i;
+
+/**
+ * Modals in a navigation map:
+ * - rows tagged "(dialog)", "(modal)", "(popup)", "(sheet)"… — a "↳" row opens from the
+ *   page row above it (or, under another dialog row, from inside that dialog); a top-level
+ *   one belongs to its section ("Scheduler dialogs" → the scheduler page);
+ * - page rows whose notes mention them: "Modals: create tenant, edit tenant" or
+ *   "Create/edit + view modals in the same folder."
+ */
+export function parseModals(md: string): ContextModal[] {
+  const out: ContextModal[] = [];
+  let section = "";
+  let everywhere = false;
+  let header: { route: number; link: number; notes: number } | undefined;
+  let page: { route: string; link?: string } | undefined;
+  /** The last top-level dialog row, for nested "↳" dialogs under it. */
+  let topDialog: ContextModal | undefined;
+  let inFence = false;
+
+  for (const raw of md.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("```")) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const heading = /^#{2,4}\s+(.+)$/.exec(line);
+    if (heading) {
+      section = cleanHeading(heading[1]!);
+      everywhere = /\b(every|all)\b[^)]*\b(page|screen)s?\b|\bshell\b|\bglobal\b/i.test(heading[1]!);
+      header = undefined;
+      page = undefined;
+      topDialog = undefined;
+      continue;
+    }
+    if (!line.startsWith("|")) {
+      if (line) header = undefined;
+      continue;
+    }
+    const cells = line.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+    if (!header) {
+      const cols = headerColumns(cells);
+      header = { route: cols.route, link: cols.link, notes: cells.findIndex((c) => /note|description|detail|how/i.test(c)) };
+      continue;
+    }
+
+    const first = cells[header.route] ?? "";
+    const notes = header.notes >= 0 ? (cells[header.notes] ?? "") : "";
+    const isChild = first.trim().startsWith("↳");
+    if (MODAL_TAG.test(first)) {
+      const code = firstCode(first)?.replace(/Component$/, "");
+      const label = code ? `\`${code}\`` : stripMd(first.replace(MODAL_TAG, ""));
+      if (!label) continue;
+      const how = firstSentence(notes);
+      const modal: ContextModal = { name: how ? `${label} — ${how}` : label, section };
+      if (isChild && topDialog) {
+        // Nested in the dialog above: opens from the same page.
+        modal.name = `${modal.name} (inside ${stripTicks(topDialog.name.split(" — ")[0]!)})`;
+        Object.assign(modal, topDialog.host ? { host: topDialog.host } : {}, topDialog.everywhere ? { everywhere: true } : {});
+      } else if (isChild && page) {
+        modal.host = page;
+      } else if (everywhere) {
+        modal.everywhere = true;
+      }
+      if (!isChild) topDialog = modal;
+      out.push(modal);
+      continue;
+    }
+
+    // A page row.
+    if (/\((panel|tab)\)/i.test(first)) continue;
+    const route = firstCode(first) ?? stripMd(first);
+    if (!route) continue;
+    const link = header.link >= 0 ? cellValue(cells[header.link]) : undefined;
+    page = { route: route.replace(/\s*\(.*$/, "").trim(), ...(link ? { link } : {}) };
+    topDialog = undefined;
+    for (const name of modalsInNotes(notes)) out.push({ name, host: page, section });
+  }
+  return out;
+}
+
+/** "Menu `Tenants`. Modals: create tenant, edit tenant (`src/…`)." → ["create tenant", "edit tenant"]. */
+function modalsInNotes(notes: string): string[] {
+  const found: string[] = [];
+  for (const sentence of plain(notes).split(/(?<=[.;])\s+/)) {
+    if (!/\b(modal|dialog|popup)s?\b/i.test(sentence) || /\bno (modals?|dialogs?|popups?)\b/i.test(sentence)) continue;
+    const list = /\b(?:modals?|dialogs?)\s*:\s*(.+)$/i.exec(sentence);
+    const items = list ? list[1]!.replace(/\s*\([^)]*\)/g, "").split(/\s*,\s*/) : [sentence];
+    for (const item of items) {
+      const text = item.replace(/[.;]+$/, "").trim();
+      if (text) found.push(text.charAt(0).toUpperCase() + text.slice(1));
+    }
+  }
+  return found;
+}
+
+const stripTicks = (s: string) => s.replace(/`/g, "");
+// File paths in backticks read as their component: `src/…/edit-text-modal.component.ts` → `edit-text-modal`.
+const plain = (s: string) =>
+  s
+    .replace(/\*\*/g, "")
+    .replace(/`([^`]*)`/g, (m, p: string) =>
+      /\/|\.(?:[jt]sx?|html|vue|svelte)$/.test(p) && !/\s/.test(p) ? `\`${p.split("/").pop()!.replace(/(\.component)?\.\w+$/, "")}\`` : m,
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** "Opened by **Change** next to the tenant; only when …" → "Opened by Change next to the tenant". */
+function firstSentence(notes: string): string {
+  const s = plain(notes).split(/(?<=[.;])\s+|;\s*/)[0]?.replace(/[.;]+$/, "").trim() ?? "";
+  return s.length > 110 ? `${s.slice(0, 107).trimEnd()}…` : s;
+}
+
+/**
+ * Which audited screen each modal belongs to: name → modal lines ("" = App-wide). A nested
+ * modal goes on the page it's under (matched by URL path or route name); a top-level one on
+ * the page its section is named after; anything else, or "every page" ones, on App-wide.
+ * Modals that are audited screens themselves, or whose page isn't in the audit, are left out.
+ */
+export function modalsByScreen(modals: ContextModal[], screens: ScreenInfo[]): Map<string, string[]> {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const pathOf = (s: ScreenInfo) => {
+    try {
+      return s.url ? new URL(s.url).pathname.replace(/\/$/, "") || "/" : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const routeMatches = (pattern: string, path: string) =>
+    new RegExp(`^${pattern.replace(/\/$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/:[A-Za-z_]\w*/g, "[^/]+")}/?$`, "i").test(path);
+  const byHost = (host: { route: string; link?: string }) =>
+    screens.find((s) => {
+      const path = pathOf(s) ?? (s.name.startsWith("/") ? s.name : undefined);
+      if (path && host.link?.startsWith("/") && routeMatches(host.link, path)) return true;
+      return norm(s.name) === norm(host.route) || (host.link !== undefined && norm(s.name) === norm(host.link));
+    });
+  const bySection = (section: string) => {
+    const key = norm(section.replace(/\b(dialogs?|modals?|popups?|panels?|sheets?|and|the|screens?|pages?)\b|\(.*?\)|&/gi, ""));
+    if (!key) return undefined;
+    const hits = screens.filter((s) => {
+      const segs = (pathOf(s) ?? s.name).split("/").map(norm);
+      return norm(s.name) === key || segs.includes(key);
+    });
+    return hits.sort((a, b) => (pathOf(a) ?? a.name).length - (pathOf(b) ?? b.name).length)[0];
+  };
+
+  const out = new Map<string, string[]>();
+  const screenNames = new Set(screens.map((s) => norm(s.name)));
+  for (const m of modals) {
+    const label = stripTicks(m.name.split(" — ")[0]!);
+    if (screenNames.has(norm(label))) continue;
+    let key: string | undefined;
+    if (m.everywhere) key = "";
+    else if (m.host) {
+      const s = byHost(m.host);
+      if (!s) continue;
+      key = s.name;
+    } else key = bySection(m.section)?.name ?? "";
+    const list = out.get(key) ?? [];
+    if (!list.some((x) => x.toLowerCase() === m.name.toLowerCase())) list.push(m.name);
+    out.set(key, list);
+  }
+  return out;
+}

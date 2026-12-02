@@ -139,8 +139,8 @@
   .issue .comp { width: 12em; font-family: var(--mono); font-size: 13px; }
   .ccount { min-width: 5.5em; font-size: 12px; font-weight: 600; color: var(--pass-ink); white-space: nowrap; }
   @media (max-width: 820px) { .issue { flex-wrap: wrap; } .issue .itext { flex-basis: 100%; } }
-  .remove { border: none; background: none; cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
-  .remove:hover { background: var(--fail-bg); color: var(--fail-ink); }
+  .remove, .modal-remove { border: none; background: none; cursor: pointer; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
+  .remove:hover, .modal-remove:hover { background: var(--fail-bg); color: var(--fail-ink); }
   .link { border: none; background: none; color: var(--pass-ink); cursor: pointer; padding: 2px 0; justify-self: start; font-size: 13px; font-weight: 500; }
   .link:hover { text-decoration: underline; }
   textarea { width: 100%; min-height: 6em; resize: vertical; margin-top: 6px; }
@@ -200,6 +200,15 @@
   #addPageName { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); color: inherit; font: inherit; }
   .add-page-error { color: var(--fail-ink); min-height: 1.2em; margin: 6px 0; font-size: 14px; }
   .added-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
+  .modals-box { margin-top: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+  .modals-box h3 { margin: 0; font: 600 16px/1.2 var(--serif); }
+  .modals-box h3 .count { font: 500 13px var(--sans, inherit); color: var(--muted); margin-left: 6px; }
+  .modals-box p { margin: 4px 0 6px; }
+  .modal-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 2px; }
+  .modal-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .modal-list label { display: flex; gap: 6px; align-items: baseline; }
+  .modal-add { display: flex; gap: 8px; }
+  .modal-add input { flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); color: inherit; font: inherit; }
   .saved-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
   .saved-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
   .saved-text { flex: 1 1 320px; font-size: 14px; }
@@ -311,6 +320,7 @@
       <li>Pick a screen on the left and work down its checks. If the audit covers more than one platform (for example iOS and Android), each screen has a tab per platform; the tab you pick stays selected as you move between screens. <strong>Setup</strong> says which device or browser settings to have ready.</li>
       <li>Mark each check <strong>Pass</strong>, <strong>Fail</strong>, or <strong>N/A</strong>. Click the active button again to clear it.</li>
       <li><strong>Saved issues</strong> (button at the top): save an issue you'll log on several screens, like a reused component and its description. Click in a check, open Saved issues, and click <strong>Add to check</strong>; or type the component in an issue's <em>Component</em> field and the description fills in. Saved issues are kept in this browser.</li>
+      <li><strong>Modals on this screen</strong>: dialogs and popups that open from the screen. Open each one, run the screen's checks on it too, and tick it. Add any you find; unticked modals count as left on the screen.</li>
       <li>Same problem on every screen (e.g. every page title is just the app name)? Fail the check on one, describe it, and tick <strong>Fails on every screen</strong> under the issue. Every other screen on that platform gets the same fail, and editing the issue updates them all. Blocked screens are left alone. Untick it to put the others back.</li>
       <li>Quicker: mark only the fails and N/As, then click <strong>Pass the rest of this screen</strong> at the bottom once you've tested everything. Checks the scan already failed aren't passed; confirm those yourself.</li>
       <li>On a fail, describe each problem and pick a severity (it's Low unless you change it). The first issue goes on the check's line; the rest go on indented lines below it.</li>
@@ -382,6 +392,10 @@ const NOTE_LINE_RE = /^>\s*\*\*Note:?\*\*:?\s*(.*)$/i;
 const ADDED_LINE = '> **Added by tester:** not found by the scan, so it has the standard screen checks.';
 const ADDED_RE = /^>\s*\*\*Added by tester\b/i;
 const ADDED_SECTION = 'Added by tester';
+// Modals (dialogs, popups) to open and test on a screen, as parseChecklist() in checklist-md.ts reads them:
+// "> **Modal:** [ ] Event editor — New Event or double-click a cell"; [x] once tested.
+const MODAL_LINE_RE = /^>\s*\*\*Modal:?\*\*:?\s*(?:\[(.?)\]\s*)?(.*)$/i;
+const modalLines = modals => modals.filter(x => x.name.trim()).map(x => `> **Modal:** [${x.done ? 'x' : ' '}] ${x.name.replace(/\s+/g, ' ').trim()}`);
 const noteLines = note => note.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `> **Note:** ${l}`);
 const CRITERIA_RE = /^\d+\.\d+\.\d+(\s*,\s*\d+\.\d+\.\d+)*$/;
 
@@ -563,6 +577,8 @@ function parseDoc(text) {
         screen.blockedBlock = null;
         screen.note = '';
         screen.noteBlocks = [];
+        screen.modals = [];
+        screen.modalBlocks = [];
         screens.push(screen);
         group = null;
         continue;
@@ -577,6 +593,12 @@ function parseDoc(text) {
         const last = blocks[blocks.length - 1];
         if (!raw && last?.type === 'note' && last.screen === screen) last.lines.push(line);
         else screen.noteBlocks.push(startBlock({ type: 'note', screen, lines: [line], dirty: false }));
+        continue;
+      } else if (screen && (m = line.match(MODAL_LINE_RE))) {
+        if (m[2].trim()) screen.modals.push({ name: m[2].trim(), done: /x/i.test(m[1] ?? '') });
+        const last = blocks[blocks.length - 1];
+        if (!raw && last?.type === 'modal' && last.screen === screen) last.lines.push(line);
+        else screen.modalBlocks.push(startBlock({ type: 'modal', screen, lines: [line], dirty: false }));
         continue;
       } else if (screen && !group && ADDED_RE.test(line)) {
         screen.added = true;
@@ -711,10 +733,13 @@ function serialize(doc) {
       out.push(b.legacy ? `### ${b.screen.name}` : b.lines[0]);
       if (b.screen.blocked && !b.screen.blockedBlock) out.push('', blockedLine(b.screen.blocked.reason));
       if (b.screen.note.trim() && !b.screen.noteBlocks.length) out.push('', ...noteLines(b.screen.note));
+      if (modalLines(b.screen.modals).length && !b.screen.modalBlocks.length) out.push('', ...modalLines(b.screen.modals));
     } else if (b.type === 'blocked') {
       if (b.screen.blocked) out.push(blockedLine(b.screen.blocked.reason));
     } else if (b.type === 'note') {
       if (b === b.screen.noteBlocks[0]) out.push(...noteLines(b.screen.note));
+    } else if (b.type === 'modal') {
+      if (b === b.screen.modalBlocks[0]) out.push(...modalLines(b.screen.modals));
     } else if (b.type === 'other') {
       const lines = b.entries
         .map(e => (e.item ? (formatOther(e.item) ? `- [!] ${formatOther(e.item)}` : null) : e.raw))
@@ -737,7 +762,9 @@ function screenStatus(s, doc) {
   }
   const others = doc?.other ? doc.other.entries.filter(e => e.item && formatOther(e.item) && otherOnScreen(e.item, s)).length : 0;
   const left = checks.length - pass - fail - na + unreviewed;
-  return { total: checks.length, pass, fail, na, unreviewed, left, others, blocked: Boolean(s.blocked), failed: fail > 0 || others > 0, done: left === 0 };
+  // Modals still to open and test keep the screen from being finished.
+  const modalsLeft = (s.modals ?? []).filter(x => !x.done).length;
+  return { total: checks.length, pass, fail, na, unreviewed, left, modalsLeft, others, blocked: Boolean(s.blocked), failed: fail > 0 || others > 0, done: left === 0 && modalsLeft === 0 };
 }
 /**
  * How many answers differ between two parsed checklists: marks, issues, notes, Blocked, and
@@ -751,6 +778,7 @@ function answerDiff(a, b) {
     }
     for (const s of d.screens) if (s.blocked) m.set(`blocked|${s.platform}|${s.name}`, s.blocked.reason.trim());
     for (const s of d.screens) if (s.note.trim()) m.set(`note|${s.platform}|${s.name}`, noteLines(s.note).join('\n'));
+    for (const s of d.screens) if (s.modals.length) m.set(`modals|${s.platform}|${s.name}`, modalLines(s.modals).join('\n'));
     for (const e of d.other?.entries ?? []) if (e.item && formatOther(e.item)) m.set(`other|${formatOther(e.item)}`, '');
     return m;
   };
@@ -865,8 +893,10 @@ const screenOn = page => page.screens[state.platform] ?? Object.values(page.scre
 function pageStatus(page) {
   const list = Object.values(page.screens).map(status);
   const left = list.reduce((n, st) => n + (st.blocked ? 0 : st.left), 0);
+  const modalsLeft = list.reduce((n, st) => n + (st.blocked ? 0 : st.modalsLeft), 0);
   return {
     left,
+    modalsLeft,
     blocked: list.every(st => st.blocked),
     failed: list.some(st => st.failed),
     done: list.every(st => st.done || st.blocked),
@@ -875,10 +905,12 @@ function pageStatus(page) {
 const status = s => screenStatus(s, doc);
 
 function badge(st) {
+  // Untested modals count as left, like unanswered checks.
+  const left = st.left + (st.modalsLeft ?? 0);
   if (st.blocked) return '<span class="badge blocked">Blocked</span>';
-  if (st.failed) return `<span class="badge fail">Fail${st.left ? ` · ${st.left} left` : ''}</span>`;
+  if (st.failed) return `<span class="badge fail">Fail${left ? ` · ${left} left` : ''}</span>`;
   if (st.done) return '<span class="badge pass">Pass</span>';
-  return `<span class="badge todo">${st.left} left</span>`;
+  return `<span class="badge todo">${left} left</span>`;
 }
 
 function flagClass(f) {
@@ -1146,8 +1178,10 @@ function finishHtml(s) {
   if (s.blocked) return '<p class="muted">This screen is marked Blocked.</p>';
   const open = unanswered(s).length;
   const scan = status(s).unreviewed;
-  const scanNote = scan ? ` ${scan} check${scan === 1 ? '' : 's'} the scan failed still need${scan === 1 ? 's' : ''} you to confirm.` : '';
-  if (!open) return scan ? `<p>Every other check is answered.${scanNote}</p>${nextOpenBtn}` : '<p>Every check on this screen is answered.</p>';
+  const modalsLeft = status(s).modalsLeft;
+  const scanNote = (scan ? ` ${scan} check${scan === 1 ? '' : 's'} the scan failed still need${scan === 1 ? 's' : ''} you to confirm.` : '') +
+    (modalsLeft ? ` ${modalsLeft} modal${modalsLeft === 1 ? '' : 's'} not ticked as tested yet (see Modals at the top).` : '');
+  if (!open) return scanNote ? `<p>Every ${scan ? 'other ' : ''}check is answered.${scanNote}</p>${scan ? nextOpenBtn : ''}` : '<p>Every check on this screen is answered.</p>';
   return `<p><strong>${open} check${open === 1 ? '' : 's'} not answered yet</strong> (marked <span class="todo-tag" style="display:inline-block">To do</span>). Tested everything and found no other problems? Pass the rest in one go.${scanNote}</p>
     ${nextOpenBtn}
     <button type="button" class="btn primary" id="passRest">Pass the rest of this screen (${open})</button>`;
@@ -1173,6 +1207,66 @@ function findItHtml(line) {
     .map(([k, v]) => `<div>${k ? `<dt>${k}</dt>` : ''}<dd>${v}</dd></div>`)
     .join('')}</dl></section>`;
 }
+
+// ---------- modals on a screen ----------
+
+function modalsHtml(s) {
+  const done = s.modals.filter(x => x.done).length;
+  const noun = webOnly() ? 'page' : 'screen';
+  return `<section class="modals-box" id="modalsBox" aria-labelledby="modalsTitle">
+    <h3 id="modalsTitle">Modals on this ${noun}${s.modals.length ? ` <span class="count">${done} of ${s.modals.length} tested</span>` : ''}</h3>
+    <p class="muted" id="modalsHint">Dialogs and popups that open from this ${noun}. Open each one and run the checks below on it too (focus moves into it, Esc closes it, focus goes back to what opened it), then tick it. Log problems on the matching check, with the modal's name in <em>Component</em>.</p>
+    ${s.modals.length ? `<ul class="modal-list">${s.modals
+      .map((x, i) => `<li data-mi="${i}"><label><input type="checkbox" class="modal-done"${x.done ? ' checked' : ''}> ${renderInline(x.name)}</label><button type="button" class="modal-remove" aria-label="Remove modal ${esc(x.name.replace(/`/g, ''))}">✕</button></li>`)
+      .join('')}</ul>` : ''}
+    <form class="modal-add" id="modalAdd">
+      <input type="text" id="modalName" autocomplete="off" placeholder="Add a modal, e.g. Event editor — New Event or double-click a cell" aria-label="Modal to add" aria-describedby="modalsHint">
+      <button type="submit" class="btn">Add</button>
+    </form>
+  </section>`;
+}
+
+function setModals(s, modals) {
+  s.modals = modals;
+  markDirty(s.heading);
+  s.modalBlocks.forEach(markDirty);
+  refreshStatus();
+}
+
+function rerenderModals(focusSel) {
+  const s = doc.screens[state.current];
+  $('#modalsBox').outerHTML = modalsHtml(s);
+  if (focusSel) $(focusSel)?.focus();
+}
+
+main.addEventListener('change', e => {
+  if (!e.target.classList.contains('modal-done')) return;
+  const s = doc.screens[state.current];
+  const i = Number(e.target.closest('[data-mi]').dataset.mi);
+  setModals(s, s.modals.map((x, k) => (k === i ? { ...x, done: e.target.checked } : x)));
+  const count = $('#modalsTitle .count');
+  if (count) count.textContent = `${s.modals.filter(x => x.done).length} of ${s.modals.length} tested`;
+});
+
+main.addEventListener('submit', e => {
+  if (e.target.id !== 'modalAdd') return;
+  e.preventDefault();
+  const name = $('#modalName').value.replace(/\s+/g, ' ').trim();
+  if (!name) return;
+  const s = doc.screens[state.current];
+  setModals(s, [...s.modals, { name, done: false }]);
+  rerenderModals('#modalName');
+});
+
+main.addEventListener('click', e => {
+  const btn = e.target.closest('.modal-remove');
+  if (!btn) return;
+  const s = doc.screens[state.current];
+  const i = Number(btn.closest('[data-mi]').dataset.mi);
+  setModals(s, s.modals.filter((_, k) => k !== i));
+  rerenderModals(`.modal-list [data-mi="${Math.max(0, i - 1)}"] .modal-done`);
+  if (!$('.modal-list')) $('#modalName').focus();
+});
 
 // ---------- console snippets ----------
 // Handy lines for testing in the browser, shown on every screen with a Copy button. Edit this list to change them.
@@ -1254,6 +1348,7 @@ function renderScreen() {
       <label><input type="checkbox" id="blockedToggle"${s.blocked ? ' checked' : ''}> Blocked: can't reach or test this screen</label>
       <input type="text" id="blockedReason" value="${esc(s.blocked?.reason ?? '')}" placeholder="Why, e.g. needs a QR code from the clinic" aria-label="Why this screen is blocked"${s.blocked ? '' : ' hidden'}>
     </div>
+    ${modalsHtml(s)}
     ${s.added ? `<div class="added-box"><span class="muted">Added by a tester: it has the checks every scanned ${webOnly() ? 'page' : 'screen'} has.</span><button type="button" class="btn" id="removePage">Remove ${webOnly() ? 'page' : 'screen'}</button></div>` : ''}
     ${s.index?.notes.length ? `<ul class="flags">${s.index.notes.map(n => `<li class="flag ${flagClass(n.replace(/^⚑\s*/, ''))}">${renderInline(n)}</li>`).join('')}</ul>` : ''}
     ${snippetsHtml()}

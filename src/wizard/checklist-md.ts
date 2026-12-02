@@ -112,12 +112,14 @@ export interface RenderInput {
   previous?: ParsedChecklist;
   /** Context docs saved with the audit (paths relative to the audit folder). */
   contextFiles?: string[];
+  /** Modals from the navigation map, by screen name ("" = App-wide); added to each screen's Modal lines. */
+  contextModals?: Map<string, string[]>;
 }
 
 const TARGET_TITLE: Record<AuditTarget, string> = { web: "Website", ios: "iOS", android: "Android" };
 const APP_WIDE_LABEL = "App-wide";
 
-export function renderChecklist({ projectName, targetLevel, groups, runs, previous, contextFiles }: RenderInput): string {
+export function renderChecklist({ projectName, targetLevel, groups, runs, previous, contextFiles, contextModals }: RenderInput): string {
   const kept = new Map<string, ChecklistRow>();
   for (const row of previous?.rows ?? []) kept.set(answerKey(row.target, row.itemId, row.screen), row);
   const marks = new Map((previous?.screenMarks ?? []).map((m) => [`${m.target}|${m.screen ?? ""}`, m]));
@@ -137,7 +139,7 @@ export function renderChecklist({ projectName, targetLevel, groups, runs, previo
   out.push("- Put more issues for the same check on indented lines below it: `  - Password field has no label either (medium)`");
   out.push("- For a note that isn't an issue, indent it and start with `Note:` (`  Note: only happens on the second visit`). Notes are kept but not counted.");
   out.push("- To narrow a failure to specific criteria, add them in brackets: `[2.5.1]`. Add a screenshot path anywhere in the text.");
-  out.push("- Can't reach a screen? Add `> **Blocked:** why` under its heading. It's listed under Blocked screens in the report. For other notes about a screen, add `> **Note:** …` (don't rename the heading: answers are matched to screens by it).");
+  out.push("- Can't reach a screen? Add `> **Blocked:** why` under its heading. It's listed under Blocked screens in the report. For other notes about a screen, add `> **Note:** …`; for each modal that opens from it, `> **Modal:** [ ] name`, ticked `[x]` once tested (don't rename the heading: answers are matched to screens by it).");
   out.push(`- Need a screen the scan didn't find, like the nav bar? Use **Add screen** in the checklist page (\`npx bt-a11y checklist\`). By hand: copy a screen's heading and checks, rename the heading, and put \`${ADDED_SCREEN_LINE}\` under it so it's kept when this file is regenerated.`);
   out.push("");
   out.push(
@@ -227,6 +229,11 @@ export function renderChecklist({ projectName, targetLevel, groups, runs, previo
           const mark = marks.get(`${target}|${section.screen?.name ?? ""}`);
           if (mark?.blocked) out.push("", `> **Blocked:**${mark.blocked.reason ? ` ${mark.blocked.reason}` : ""}`);
           if (mark?.note) out.push("", `> **Note:** ${mark.note}`);
+          // The tester's modal list (ticks kept), plus any the navigation map names that aren't on it yet.
+          const keptModals = mark?.modals ?? [];
+          const fromDoc = (contextModals?.get(section.screen?.name ?? "") ?? []).filter((n) => !keptModals.some((k) => modalKey(k.name) === modalKey(n)));
+          const modals = [...keptModals, ...fromDoc.map((name) => ({ name, done: false }))];
+          if (modals.length) out.push("", ...modals.map((m) => `> **Modal:** [${m.done ? "x" : " "}] ${m.name}`));
           for (const mode of modesHere) {
             const checks = here.filter((c) => c.item.mode === mode.id);
             if (checks.length === 0) continue;
@@ -277,6 +284,9 @@ export function renderChecklist({ projectName, targetLevel, groups, runs, previo
   out.push("");
   return out.join("\n");
 }
+
+/** "`MySettingsModal` — User menu → MySettings" → "mysettingsmodal": the same modal even if its description was edited. */
+const modalKey = (name: string) => name.split(" — ")[0]!.replace(/[`*]/g, "").trim().toLowerCase();
 
 /** Write a parsed answer back as checklist lines under a (possibly new) label. */
 function serializeRow(row: ChecklistRow, label: string): string[] {
@@ -621,6 +631,8 @@ export interface ScreenMark {
   /** The screen couldn't be tested; `reason` may be empty. */
   blocked?: { reason: string };
   note?: string;
+  /** Modals to open and test on the screen ("> **Modal:** [ ] Event editor"), ticked once tested. */
+  modals?: Array<{ name: string; done: boolean }>;
 }
 
 export interface ParsedChecklist {
@@ -663,12 +675,13 @@ export function withAddedScreens(screens: ScreenInfo[], checklist: ParsedCheckli
 export function parseChecklist(md: string, knownScreens: string[] = []): ParsedChecklist {
   const result = emptyChecklist();
   const marks = new Map<string, ScreenMark>();
-  const addMark = (target: AuditTarget, screen: string | undefined, add: { blocked?: { reason: string }; note?: string }) => {
-    if (!add.blocked && !add.note) return;
+  const addMark = (target: AuditTarget, screen: string | undefined, add: { blocked?: { reason: string }; note?: string; modal?: { name: string; done: boolean } }) => {
+    if (!add.blocked && !add.note && !add.modal) return;
     const key = `${target}|${screen ?? ""}`;
     const mark = marks.get(key) ?? { target, ...(screen ? { screen } : {}) };
     if (add.blocked) mark.blocked = { reason: [mark.blocked?.reason, add.blocked.reason].filter(Boolean).join("; ") };
     if (add.note && !mark.note?.includes(add.note)) mark.note = [mark.note, add.note].filter(Boolean).join("; ");
+    if (add.modal) (mark.modals ??= []).push(add.modal);
     marks.set(key, mark);
   };
   let group: "mobile" | "web" | "other" | undefined;
@@ -747,6 +760,12 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
       const target = partTarget;
       const name = screenHeading;
       if (!result.addedScreens.some((a) => a.target === target && a.name === name)) result.addedScreens.push({ target, name });
+      return;
+    }
+    const modalLine = screenHeading !== undefined && partTarget ? /^>\s*\*\*Modal:?\*\*:?\s*(?:\[(.?)\]\s*)?(.*)$/i.exec(line) : null;
+    if (modalLine) {
+      const name = modalLine[2]!.trim();
+      if (name) addMark(partTarget!, isAppWideHeading(screenHeading!) ? undefined : screenHeading, { modal: { name, done: /x/i.test(modalLine[1] ?? "") } });
       return;
     }
     const screenLine = screenHeading !== undefined && partTarget ? /^>\s*\*\*(Blocked|Note):?\*\*:?\s*(.*)$/i.exec(line) : null;
