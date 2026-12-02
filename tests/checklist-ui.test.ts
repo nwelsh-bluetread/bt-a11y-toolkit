@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ScreenInfo } from "../src/code-scan/screens.js";
-import { parseChecklist, planChecklist, renderChecklist } from "../src/wizard/checklist-md.js";
+import { parseChecklist, planChecklist, renderChecklist, withAddedScreens } from "../src/wizard/checklist-md.js";
 import type { AutomatedRun } from "../src/wizard/session.js";
 import { wcag } from "../src/wcag.js";
 
@@ -16,7 +16,9 @@ interface Doc {
   platforms: string[];
   other: { dirty: boolean; entries: Array<{ item?: { platforms: string[]; screen: string; wcag: string; text: string; severity: string; component?: string } }> };
 }
-const ui = new Function(`${core}; return { parseDoc, serialize, screenStatus, answerDiff };`)() as {
+const ui = new Function(`${core}; return { parseDoc, serialize, screenStatus, answerDiff, addPage, removePage };`)() as {
+  addPage(text: string, name: string, platforms: string[]): { text?: string; name?: string; error?: string };
+  removePage(text: string, name: string): string;
   answerDiff(a: Doc, b: Doc): { changed: number; answeredA: number; answeredB: number; sameTitle: boolean };
   parseDoc(text: string): Doc;
   serialize(doc: Doc): string;
@@ -251,6 +253,64 @@ describe("checklist GUI — screen notes", () => {
     const out = ui.serialize(doc);
     expect(out).toContain("> **Note:** first\n> **Note:** second\n> **Note:** third\n");
     expect(out.match(/^> \*\*Note:\*\*/gm)).toHaveLength(3);
+  });
+});
+
+describe("checklist GUI — added screens", () => {
+  type Screen = Doc["screens"][number] & { added?: boolean; groups: Array<{ checks: Check[] }> };
+  const slugsOn = (doc: Doc, platform: string, name: string) =>
+    (doc.screens.find((s) => s.platform === platform && s.name === name) as Screen).groups.flatMap((g) => g.checks.map((c) => c.slug));
+
+  it("adds a screen on each platform before App-wide, with the checks every scanned screen has", () => {
+    const { text, error } = ui.addPage(md, "  Nav bar ", ["ios", "android"]);
+    expect(error).toBeUndefined();
+    const doc = ui.parseDoc(text!);
+    for (const p of ["ios", "android"]) {
+      const names = doc.screens.filter((s) => s.platform === p).map((s) => s.name);
+      expect(names).toEqual(["Login", "Inbox", "Nav bar", "App-wide (check once)"]);
+      const nav = doc.screens.find((s) => s.platform === p && s.name === "Nav bar") as Screen;
+      expect(nav).toMatchObject({ added: true, section: "Added by tester" });
+      const shared = slugsOn(doc, p, "Login").filter((slug) => slugsOn(doc, p, "Inbox").includes(slug));
+      expect(slugsOn(doc, p, "Nav bar")).toEqual(shared);
+      expect(nav.groups.flatMap((g) => g.checks).every((c) => c.mark === " ")).toBe(true);
+    }
+    expect(ui.serialize(doc)).toBe(text);
+    expect(parseChecklist(text!).warnings).toEqual([]);
+    expect(ui.addPage(text!, "nav BAR", ["ios"]).error).toMatch(/already/);
+    expect(ui.addPage(md, "  ", ["ios"]).error).toMatch(/name/);
+  });
+
+  it("keeps an added screen and its answers when the CLI regenerates the checklist", () => {
+    const doc = ui.parseDoc(ui.addPage(md, "Nav bar", ["ios", "android"]).text!);
+    const check = doc.checks.find((c) => c.screen.platform === "ios" && c.screen.name === "Nav bar")!;
+    Object.assign(check, { mark: "!", issues: [{ text: "Tabs not announced as tabs", severity: "high" }], dirty: true });
+    const parsed = parseChecklist(ui.serialize(doc));
+    expect(parsed.addedScreens).toEqual([
+      { target: "ios", name: "Nav bar" },
+      { target: "android", name: "Nav bar" },
+    ]);
+
+    const regenerated = renderChecklist({
+      projectName: "Demo",
+      targetLevel: "AA",
+      groups: planChecklist(withAddedScreens(screens, parsed), ["ios", "android"], "AA"),
+      runs,
+      previous: parsed,
+    });
+    const again = ui.parseDoc(regenerated);
+    expect(again.screens.filter((s) => s.platform === "android").map((s) => s.name)).toEqual(["Login", "Inbox", "Nav bar", "App-wide (check once)"]);
+    expect((again.screens.find((s) => s.name === "Nav bar") as Screen).added).toBe(true);
+    expect(parseChecklist(regenerated).rows.find((r) => r.target === "ios" && r.screen === "Nav bar" && r.itemId === check.slug)).toMatchObject({
+      status: "fail",
+      issues: [{ text: "Tabs not announced as tabs", severity: "high" }],
+    });
+    expect(parseChecklist(regenerated).addedScreens).toHaveLength(2);
+  });
+
+  it("removes only added screens, on every platform", () => {
+    const added = ui.addPage(md, "Nav bar", ["ios", "android"]).text!;
+    expect(ui.removePage(added, "Nav bar")).toBe(md);
+    expect(ui.removePage(md, "Login")).toBe(md);
   });
 });
 

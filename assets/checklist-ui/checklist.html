@@ -186,7 +186,16 @@
   .findit dd { margin: 0; }
   .findit .hop { font-weight: 500; }
   .findit .arrow { color: var(--muted); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .findit .page-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .findit .page-link a:first-child { overflow-wrap: anywhere; }
+  .findit .page-link .btn { text-decoration: none; color: inherit; padding: 2px 10px; font-size: 13px; }
   .blocked-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
+  #sidebar .add-page { width: 100%; margin-top: 12px; }
+  #addPageName { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); color: inherit; font: inherit; }
+  .add-page-error { color: var(--fail-ink); min-height: 1.2em; margin: 6px 0; font-size: 14px; }
+  .added-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
+  .fail-all { display: flex; gap: 6px; align-items: baseline; margin-top: 8px; font-size: 14px; }
   .screen-notes textarea { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); color: inherit; font: inherit; font-size: 14px; resize: vertical; }
   .blocked-box input[type=text] { flex: 1 1 280px; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); }
   .measured { margin: 6px 0 0; font-size: 13px; color: var(--pass-ink); }
@@ -217,6 +226,7 @@
       <label><input type="checkbox" id="hideDone"> Hide finished screens</label>
     </div>
     <div id="screenList"></div>
+    <button type="button" class="btn add-page" id="addPageBtn">+ Add screen</button>
   </nav>
   <main id="main" tabindex="-1">
     <div class="welcome" id="welcome">
@@ -245,18 +255,36 @@
 </dialog>
 <datalist id="componentList"></datalist>
 
+<dialog id="addPageDialog" aria-labelledby="addPageTitle">
+  <form method="dialog" id="addPageForm">
+    <div class="dlg-head"><h2 id="addPageTitle">Add a screen</h2></div>
+    <div class="dlg-body">
+      <p id="addPageHint">For something the scan didn't list, like the nav bar. It gets the checks every scanned screen has, on <span id="addPagePlatforms"></span>.</p>
+      <label for="addPageName">Name</label>
+      <input type="text" id="addPageName" autocomplete="off" aria-describedby="addPageHint addPageError" required>
+      <p class="add-page-error" id="addPageError" role="alert"></p>
+      <div class="row" style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" value="add">Add</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="helpDialog" aria-labelledby="helpTitle">
   <div class="dlg-head"><h2 id="helpTitle">How it works</h2><button type="button" class="btn" data-close>Close</button></div>
   <div class="dlg-body">
     <ul>
       <li>Pick a screen on the left and work down its checks. If the audit covers more than one platform (for example iOS and Android), each screen has a tab per platform; the tab you pick stays selected as you move between screens. <strong>Setup</strong> says which device or browser settings to have ready.</li>
       <li>Mark each check <strong>Pass</strong>, <strong>Fail</strong>, or <strong>N/A</strong>. Click the active button again to clear it.</li>
+      <li>Same problem on every screen (e.g. every page title is just the app name)? Fail the check on one, describe it, and tick <strong>Fails on every screen</strong> under the issue. Every other screen on that platform gets the same fail, and editing the issue updates them all. Blocked screens are left alone. Untick it to put the others back.</li>
       <li>Quicker: mark only the fails and N/As, then click <strong>Pass the rest of this screen</strong> at the bottom once you've tested everything. Checks the scan already failed aren't passed; confirm those yourself.</li>
       <li>On a fail, describe each problem and pick a severity (it's Low unless you change it). The first issue goes on the check's line; the rest go on indented lines below it.</li>
       <li><strong>Scan found issues · not reviewed yet</strong>: the code scan already failed this check, and that finding is in the report. Test the screen anyway, then click <strong>Fail</strong> (adding anything else you found) to mark it reviewed, or change the mark if the scan is wrong.</li>
       <li><strong>Shared components</strong> (button at the top) lists components used on many screens that the scan found problems in. Log each problem once instead of on every screen.</li>
       <li><strong>⚑ High/Medium</strong>: what the code scan found in this screen's code. The severity is fixed for each scan rule (how much that kind of problem usually gets in the way), not judged for this screen; pick your own when you log an issue. <strong>⚑ Verify</strong>: the scan can't judge it, so check by hand. Full details are in <code>scan-details.md</code>.</li>
       <li>Can't reach a screen (no test account, feature off, crashes)? Tick <strong>Blocked</strong> under its name and say why. Blocked screens are listed in the report and the PDF.</li>
+      <li>Missing a screen, like the nav bar? Click <strong>+ Add screen</strong> under the list. It's added on every platform with the checks every scanned screen has, listed under <em>Added by tester</em>, and kept when <code>npx bt-a11y</code> regenerates the checklist.</li>
       <li>A screen <strong>passes</strong> when every check is Pass or N/A, and <strong>fails</strong> if any check fails or it has an Other issue.</li>
       <li>Everything is written to <code>checklist.md</code> in the toolkit's format, so you can also edit the file by hand. When you're done, run <code>npx bt-a11y report</code>.</li>
     </ul>
@@ -316,6 +344,10 @@ const BLOCKED_LINE_RE = /^>\s*\*\*Blocked:?\*\*:?\s*(.*)$/i;
 const blockedLine = reason => `> **Blocked:**${reason.trim() ? ` ${reason.trim().replace(/\s+/g, ' ')}` : ''}`;
 // Free-form notes about the whole screen, as parseChecklist() in checklist-md.ts reads them: one "> **Note:**" line per line of text.
 const NOTE_LINE_RE = /^>\s*\*\*Note:?\*\*:?\s*(.*)$/i;
+// Same as ADDED_SCREEN_LINE in checklist-md.ts: a screen a tester added, kept when the CLI regenerates the file.
+const ADDED_LINE = '> **Added by tester:** not found by the scan, so it has the standard screen checks.';
+const ADDED_RE = /^>\s*\*\*Added by tester\b/i;
+const ADDED_SECTION = 'Added by tester';
 const noteLines = note => note.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `> **Note:** ${l}`);
 const CRITERIA_RE = /^\d+\.\d+\.\d+(\s*,\s*\d+\.\d+\.\d+)*$/;
 
@@ -512,6 +544,9 @@ function parseDoc(text) {
         if (!raw && last?.type === 'note' && last.screen === screen) last.lines.push(line);
         else screen.noteBlocks.push(startBlock({ type: 'note', screen, lines: [line], dirty: false }));
         continue;
+      } else if (screen && !group && ADDED_RE.test(line)) {
+        screen.added = true;
+        if (!screen.index) screen.section = ADDED_SECTION;
       } else if (!screen) {
         if ((m = line.match(/^> \*\*Setup:\*\*\s*(.+)$/))) setups.set(platform, m[1]);
         else if ((m = line.match(REF_RE))) refs.set(`${platform}|${m[2]}`, { criteria: m[3], body: m[4] });
@@ -519,7 +554,7 @@ function parseDoc(text) {
         group = { title: m[1].trim(), checks: [] };
         screen.groups.push(group);
       } else if ((m = line.match(CHECK_RE))) {
-        if (!group) screen.groups.push((group = { title: 'Checks', checks: [] }));
+        if (!group) screen.groups.push((group = { title: 'Checks', untitled: true, checks: [] }));
         const rest = m[6];
         const unreviewed = UNREVIEWED_RE.test(rest);
         const auto = rest.match(AUTO_RE);
@@ -554,6 +589,73 @@ function parseDoc(text) {
   }
 
   return { title, blocks, screens, checks, refs, setups, other, sharedRows, screenNames: [...index.keys()], platforms: [...new Set(screens.map(s => s.platform))] };
+}
+
+/**
+ * Checklist text with a new screen added on each of `platforms`, before App-wide: the checks
+ * every scanned screen on that platform has, unanswered, under the Added by tester line.
+ * Returns an error message instead when it can't.
+ */
+function addPage(text, name, platforms) {
+  name = name.replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim();
+  if (!name) return { error: 'Enter a name.' };
+  const d = parseDoc(text);
+  if (d.screens.some(s => platforms.includes(s.platform) && sameName(s.name, name)) || isAppWide(name)) return { error: `There's already one called “${name}”.` };
+  const insert = new Map();
+  for (const p of platforms) {
+    const scanned = d.screens.filter(s => s.platform === p && !isAppWide(s.name));
+    if (!scanned.length) return { error: `There's no ${PLATFORM_LABEL[p]} screen to copy checks from.` };
+    const slugs = scanned.map(s => new Set(s.groups.flatMap(g => g.checks.map(c => c.slug))));
+    const lines = [`### ${name}`, '', ADDED_LINE];
+    for (const g of scanned[0].groups) {
+      const checks = g.checks.filter(c => slugs.every(set => set.has(c.slug)));
+      if (!checks.length) continue;
+      lines.push('');
+      if (!g.untitled) lines.push(`#### ${g.title}`, '');
+      lines.push(...checks.map(c => `- [ ] ${c.label}`));
+    }
+    insert.set(p, [...lines, '']);
+  }
+  // Before the platform's App-wide heading, or at the end of its part.
+  const out = [];
+  let part = null;
+  const flush = () => {
+    if (!insert.has(part)) return;
+    while (out.length && !out[out.length - 1].trim()) out.pop();
+    out.push('', ...insert.get(part));
+    insert.delete(part);
+  };
+  for (const line of text.split(/\r?\n/)) {
+    if (/^# /.test(line)) {
+      flush();
+      part = PLATFORMS[line.slice(2).trim()] ?? null;
+    } else if (/^### /.test(line) && isAppWide(line.slice(4).trim()) && insert.has(part)) {
+      out.push(...insert.get(part));
+      insert.delete(part);
+    }
+    out.push(line);
+  }
+  flush();
+  return { text: out.join('\n'), name };
+}
+
+/** Checklist text without the added screen `name` (only screens with the Added by tester line), on every platform. */
+function removePage(text, name) {
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^### (.+)$/);
+    if (m && sameName(m[1], name)) {
+      let end = i + 1;
+      while (end < lines.length && !/^#{1,3} /.test(lines[end])) end++;
+      if (lines.slice(i + 1, end).some(l => ADDED_RE.test(l))) {
+        i = end - 1;
+        continue;
+      }
+    }
+    out.push(lines[i]);
+  }
+  return out.join('\n');
 }
 
 function serialize(doc) {
@@ -902,9 +1004,56 @@ function issueRow(item, k, withWcag) {
 
 const showIssues = c => c.mark === '!' || c.issues.some(i => i.text || i.severity);
 
+// ---------- fail on every screen ----------
+// One problem that's on every screen (e.g. every page title is just the app name): fail the check
+// on every other screen of this platform with the same issues. Blocked screens are left alone.
+
+/** The same check on the platform's other screens that aren't blocked. */
+const siblings = c => doc.checks.filter(x => x !== c && x.slug === c.slug && x.screen.platform === c.screen.platform && !x.screen.blocked);
+const issueKey = c => c.issues.map(joinSeverity).join('\n');
+/** Fail-all is on when this check and every sibling fail with the same issues. */
+const failAllOn = c => c.mark === '!' && siblings(c).length > 0 && siblings(c).every(x => x.mark === '!' && !x.unreviewed && issueKey(x) === issueKey(c));
+// What the siblings were before fail-all, so unticking puts them back (until the page is reloaded).
+const failAllSnapshots = new Map();
+const failAllKey = c => `${c.screen.platform}|${c.slug}`;
+
+function copyFail(from, to) {
+  to.mark = '!';
+  to.issues = from.issues.map(i => ({ ...i }));
+  markDirty(to);
+}
+
+function setFailAll(c, on) {
+  const others = siblings(c);
+  if (on) {
+    failAllSnapshots.set(failAllKey(c), others.map(x => ({ x, mark: x.mark, issues: x.issues.map(i => ({ ...i })), unreviewed: x.unreviewed, measured: x.measured })));
+    others.forEach(x => copyFail(c, x));
+  } else {
+    const snap = failAllSnapshots.get(failAllKey(c));
+    failAllSnapshots.delete(failAllKey(c));
+    for (const x of others) {
+      const was = snap?.find(e => e.x === x);
+      Object.assign(x, was ? { mark: was.mark, issues: was.issues } : { mark: ' ', issues: [] });
+      markDirty(x);
+      if (was) Object.assign(x, { unreviewed: was.unreviewed, measured: was.measured });
+    }
+  }
+  refreshStatus();
+}
+
+function failAllHtml(c) {
+  const n = siblings(c).length;
+  if (!n || c.mark !== '!') return '';
+  const noun = webOnly() ? 'page' : 'screen';
+  const where = doc.platforms.length > 1 ? `${PLATFORM_LABEL[c.screen.platform]} ${noun}` : noun;
+  const blocked = doc.checks.filter(x => x !== c && x.slug === c.slug && x.screen.platform === c.screen.platform && x.screen.blocked).length;
+  return `<label class="fail-all"><input type="checkbox" class="fail-all-box"${failAllOn(c) ? ' checked' : ''}> Fails on every ${where}: fail it on the other ${n} with the same issue${blocked ? ` <span class="muted">(${blocked} blocked left alone)</span>` : ''}</label>`;
+}
+
 function issuesHtml(c) {
   return `${c.issues.map((it, k) => issueRow(it, k, false)).join('')}
-    <button type="button" class="link add-issue">+ Add ${c.issues.length ? 'another ' : ''}issue</button>`;
+    <button type="button" class="link add-issue">+ Add ${c.issues.length ? 'another ' : ''}issue</button>
+    ${failAllHtml(c)}`;
 }
 
 function checkHtml(c) {
@@ -979,6 +1128,10 @@ function findItHtml(line) {
     if ((m = part.match(/^path: (.+)$/))) return ['Path', m[1].split(' → ').map(n => `<span class="hop">${esc(n)}</span>`).join('<span class="arrow"> → </span>')];
     if ((m = part.match(/^deep link `(.+)`$/))) return ['Deep link', `<code>${esc(m[1])}</code>`];
     if ((m = part.match(/^(?:also from|reached from):? (.+)$/))) return [part.startsWith('also') ? 'Also from' : 'Reached from', esc(m[1])];
+    if (/^https?:\/\/\S+$/.test(part)) {
+      const url = esc(part);
+      return ['Page', `<span class="page-link"><a href="${url}" target="_blank" rel="noopener">${url}</a><a class="btn" href="${url}" target="_blank" rel="noopener">Open page<span class="sr-only"> (new tab)</span> <span aria-hidden="true">↗</span></a></span>`];
+    }
     return ['', renderInline(part)];
   });
   return `<section class="findit" aria-label="How to get to this screen"><p class="eyebrow">How to get there</p><dl>${rows
@@ -995,7 +1148,7 @@ function renderScreen() {
   const setup = doc.setups.get(s.platform);
   const findIt = s.meta.find(isFindIt);
   // The screen list repeats the deep link and "reached from"; the How to get there box shows them.
-  const indexInfo = s.index?.info && findIt ? s.index.info.split(' · ').filter(p => !/^(deep link |reached from:)/.test(p)).join(' · ') : s.index?.info;
+  const indexInfo = s.index?.info && findIt ? s.index.info.split(' · ').filter(p => !/^(deep link |reached from:|https?:\/\/)/.test(p)).join(' · ') : s.index?.info;
   const info = s.index?.info ? [indexInfo].filter(Boolean) : s.meta;
   const platforms = doc.platforms.filter(p => page.screens[p]);
   const missing = doc.platforms.filter(p => !page.screens[p]);
@@ -1013,6 +1166,7 @@ function renderScreen() {
       <label><input type="checkbox" id="blockedToggle"${s.blocked ? ' checked' : ''}> Blocked: can't reach or test this screen</label>
       <input type="text" id="blockedReason" value="${esc(s.blocked?.reason ?? '')}" placeholder="Why, e.g. needs a QR code from the clinic" aria-label="Why this screen is blocked"${s.blocked ? '' : ' hidden'}>
     </div>
+    ${s.added ? `<div class="added-box"><span class="muted">Added by a tester: it has the checks every scanned ${webOnly() ? 'page' : 'screen'} has.</span><button type="button" class="btn" id="removePage">Remove ${webOnly() ? 'page' : 'screen'}</button></div>` : ''}
     ${s.index?.notes.length ? `<ul class="flags">${s.index.notes.map(n => `<li class="flag ${flagClass(n.replace(/^⚑\s*/, ''))}">${renderInline(n)}</li>`).join('')}</ul>` : ''}
     ${setup ? `<details class="setup-detail"><summary>Setup for ${PLATFORM_LABEL[s.platform]}</summary><p>${renderInline(setup)}</p></details>` : ''}
     ${s.groups.map(groupHtml).join('')}
@@ -1062,6 +1216,8 @@ function updateRow(li, c) {
 }
 
 function setMark(c, mark, li) {
+  // Un-failing one screen ends fail-all for this check: the others keep their fail.
+  if (mark !== '!') failAllSnapshots.delete(failAllKey(c));
   c.mark = mark;
   if (mark === '!' && !c.issues.length) c.issues.push({ text: '', severity: '' });
   if (mark !== '!') c.issues = c.issues.filter(i => i.text || i.severity);
@@ -1175,7 +1331,9 @@ main.addEventListener('click', e => {
   if (t.closest('.add-issue')) {
     const li = t.closest('.check');
     const c = doc.checks[li.dataset.ci];
+    const linked = failAllOn(c);
     c.issues.push({ text: '', severity: '' });
+    if (linked) siblings(c).forEach(x => copyFail(c, x));
     updateRow(li, c);
     const inputs = li.querySelectorAll('.itext');
     inputs[inputs.length - 1]?.focus();
@@ -1197,8 +1355,10 @@ main.addEventListener('click', e => {
     let scope;
     if (li) {
       const c = doc.checks[li.dataset.ci];
+      const linked = failAllOn(c);
       c.issues.splice(k, 1);
       markDirty(c);
+      if (linked) siblings(c).forEach(x => copyFail(c, x));
       updateRow(li, c);
       scope = li;
     } else {
@@ -1220,6 +1380,11 @@ function setBlocked(s, blocked) {
 }
 
 main.addEventListener('change', e => {
+  if (e.target.classList.contains('fail-all-box')) {
+    const c = doc.checks[e.target.closest('.check').dataset.ci];
+    setFailAll(c, e.target.checked);
+    return;
+  }
   if (e.target.id !== 'blockedToggle') return;
   const s = doc.screens[state.current];
   const reason = $('#blockedReason');
@@ -1247,8 +1412,11 @@ main.addEventListener('input', e => {
   const li = t.closest('.check');
   if (li) {
     const c = doc.checks[li.dataset.ci];
+    const linked = failAllOn(c);
     c.issues[Number(row.dataset.ii)][field] = t.value;
     markDirty(c);
+    // With "Fails on every screen" ticked, edits go to every screen.
+    if (linked) siblings(c).forEach(x => copyFail(c, x));
   } else {
     doc.other.entries[Number(row.dataset.ei)].item[field] = t.value;
     markDirty(doc.other);
@@ -1507,6 +1675,8 @@ function loadText(text, name, { source = 'open' } = {}) {
   const noun = webOnly() ? 'pages' : 'screens';
   $('#filter').placeholder = $('#filter').ariaLabel = `Filter ${noun}`;
   $('#hideDone').nextSibling.textContent = ` Hide finished ${noun}`;
+  $('#addPageBtn').textContent = `+ Add ${noun.slice(0, -1)}`;
+  $('#addPageTitle').textContent = `Add a ${noun.slice(0, -1)}`;
   $('#sharedBtn').hidden = false;
   $('#sharedSection').hidden = !doc.sharedRows.length;
   $('#sharedTable').innerHTML = doc.sharedRows.length
@@ -1638,6 +1808,57 @@ $('#downloadBtn').addEventListener('click', () => {
   a.click();
   URL.revokeObjectURL(url);
   setStatus(`Downloaded ${state.fileName}. Move it into a11y-audit/ to replace the old one.`);
+});
+
+// ---------- adding and removing screens ----------
+
+/** Swap in edited checklist text (added or removed screen), save it, and go to `anchor`'s screen. */
+function replaceDoc(text, pick) {
+  const parsed = parseDoc(text);
+  parsed.pages = buildPages(parsed);
+  doc = parsed;
+  state.tally = componentTally();
+  scheduleSave();
+  renderProgress();
+  const target = doc.screens.find(pick) ?? doc.screens[Math.min(state.current, doc.screens.length - 1)];
+  state.current = doc.screens.indexOf(target);
+  if (location.hash === `#${target.anchor}`) goToHash();
+  else location.hash = target.anchor;
+}
+
+// Mobile screens are added on every app platform; a web page only to the website.
+const addPlatforms = () => (state.platform === 'web' ? ['web'] : doc.platforms.filter(p => p !== 'web'));
+
+$('#addPageBtn').addEventListener('click', () => {
+  $('#addPagePlatforms').textContent = addPlatforms().map(p => PLATFORM_LABEL[p]).join(' and ');
+  $('#addPageName').value = '';
+  $('#addPageError').textContent = '';
+  $('#addPageDialog').showModal();
+  $('#addPageName').focus();
+});
+
+$('#addPageForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const platforms = addPlatforms();
+  const res = addPage(serialize(doc), $('#addPageName').value, platforms);
+  if (res.error) {
+    $('#addPageError').textContent = res.error;
+    $('#addPageName').focus();
+    return;
+  }
+  $('#addPageDialog').close();
+  replaceDoc(res.text, s => s.platform === (platforms.includes(state.platform) ? state.platform : platforms[0]) && sameName(s.name, res.name));
+});
+
+main.addEventListener('click', e => {
+  if (!e.target.closest('#removePage')) return;
+  const page = doc.screens[state.current].page;
+  const answered = Object.values(page.screens).some(s => s.note.trim() || s.groups.some(g => g.checks.some(c => c.mark !== ' ')));
+  if (!confirm(`Remove “${page.name}” from every platform${answered ? ', with the answers you gave on it' : ''}?`)) return;
+  const pos = doc.pages.indexOf(page);
+  const neighbour = doc.pages[pos - 1] ?? doc.pages[pos + 1];
+  const keep = neighbour && screenOn(neighbour);
+  replaceDoc(removePage(serialize(doc), page.name), s => keep && s.platform === keep.platform && s.name === keep.name);
 });
 
 $('#helpBtn').addEventListener('click', () => $('#helpDialog').showModal());

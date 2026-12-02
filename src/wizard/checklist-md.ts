@@ -121,6 +121,7 @@ export function renderChecklist({ projectName, targetLevel, groups, runs, previo
   const kept = new Map<string, ChecklistRow>();
   for (const row of previous?.rows ?? []) kept.set(answerKey(row.target, row.itemId, row.screen), row);
   const marks = new Map((previous?.screenMarks ?? []).map((m) => [`${m.target}|${m.screen ?? ""}`, m]));
+  const added = new Set((previous?.addedScreens ?? []).map((a) => a.name.toLowerCase()));
 
   const out: string[] = [];
   out.push(`# Accessibility checklist — ${projectName}`);
@@ -137,6 +138,7 @@ export function renderChecklist({ projectName, targetLevel, groups, runs, previo
   out.push("- For a note that isn't an issue, indent it and start with `Note:` (`  Note: only happens on the second visit`). Notes are kept but not counted.");
   out.push("- To narrow a failure to specific criteria, add them in brackets: `[2.5.1]`. Add a screenshot path anywhere in the text.");
   out.push("- Can't reach a screen? Add `> **Blocked:** why` under its heading. It's listed under Blocked screens in the report. For other notes about a screen, add `> **Note:** …` (don't rename the heading: answers are matched to screens by it).");
+  out.push(`- Need a screen the scan didn't find, like the nav bar? Use **Add screen** in the checklist page (\`npx bt-a11y checklist\`). By hand: copy a screen's heading and checks, rename the heading, and put \`${ADDED_SCREEN_LINE}\` under it so it's kept when this file is regenerated.`);
   out.push("");
   out.push(
     `⚑ lines are what the automated scans found or flagged. Their severity (High, Medium, …) is fixed per scan rule, not judged for this screen; see "How severity is decided" in report.md. Where a scan found an issue, the line starts as \`[!] … ${UNREVIEWED_HINT}\` — the scan's finding is already in the report, but **the screen still needs testing**: the scan only sees what's literally in the code. Test the rest of the screen, add anything else you find after a colon, then **delete "${UNREVIEWED_HINT}"**. \`⚑ Verify\` lines are things to check by hand. Full details of every scan finding (all files, why it matters, how to fix) are in [scan-details.md](scan-details.md). When you're done, run **\`npx bt-a11y report\`**.`,
@@ -221,6 +223,7 @@ export function renderChecklist({ projectName, targetLevel, groups, runs, previo
             out.push("");
             out.push(where);
           }
+          if (section.screen && added.has(section.screen.name.toLowerCase())) out.push("", ADDED_SCREEN_LINE);
           const mark = marks.get(`${target}|${section.screen?.name ?? ""}`);
           if (mark?.blocked) out.push("", `> **Blocked:**${mark.blocked.reason ? ` ${mark.blocked.reason}` : ""}`);
           if (mark?.note) out.push("", `> **Note:** ${mark.note}`);
@@ -625,13 +628,31 @@ export interface ParsedChecklist {
   /** Blocked screens and screen notes ("> **Blocked:** …", "> **Note:** …", or a "- BLOCKED" heading). */
   screenMarks: ScreenMark[];
   other: OtherFinding[];
+  /** Screens a tester added to the checklist ("> **Added by tester:** …" under the heading), per platform. */
+  addedScreens: Array<{ target: AuditTarget; name: string }>;
   /** Raw text of the "Other findings" section below the instructions, kept on regenerate. */
   otherRaw: string;
   warnings: string[];
 }
 
 export function emptyChecklist(): ParsedChecklist {
-  return { rows: [], screenMarks: [], other: [], otherRaw: "", warnings: [] };
+  return { rows: [], screenMarks: [], other: [], addedScreens: [], otherRaw: "", warnings: [] };
+}
+
+/** Marks a screen a tester added (the checklist GUI's Add screen), so regenerating the file keeps it. */
+export const ADDED_SCREEN_LINE = "> **Added by tester:** not found by the scan, so it has the standard screen checks.";
+const ADDED_SCREEN_RE = /^>\s*\*\*Added by tester\b/i;
+/** Checklist GUI sidebar heading for added screens; also their group in the screen list. */
+const ADDED_GROUP = "Added by tester";
+
+/** The audit's screens plus the ones testers added in checklist.md, which then get the standard screen checks. */
+export function withAddedScreens(screens: ScreenInfo[], checklist: ParsedChecklist): ScreenInfo[] {
+  const out = [...screens];
+  for (const { target, name } of checklist.addedScreens) {
+    const kind = target === "web" ? "web" : "mobile";
+    if (!out.some((s) => s.kind === kind && s.name.toLowerCase() === name.toLowerCase())) out.push({ name, kind, group: ADDED_GROUP });
+  }
+  return out;
 }
 
 /**
@@ -722,6 +743,12 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
     }
     if (!itemId && screenHeading === undefined) return;
 
+    if (screenHeading !== undefined && partTarget && !isAppWideHeading(screenHeading) && ADDED_SCREEN_RE.test(line)) {
+      const target = partTarget;
+      const name = screenHeading;
+      if (!result.addedScreens.some((a) => a.target === target && a.name === name)) result.addedScreens.push({ target, name });
+      return;
+    }
     const screenLine = screenHeading !== undefined && partTarget ? /^>\s*\*\*(Blocked|Note):?\*\*:?\s*(.*)$/i.exec(line) : null;
     if (screenLine) {
       const text = screenLine[2]!.trim();

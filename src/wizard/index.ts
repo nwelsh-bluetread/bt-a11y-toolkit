@@ -25,7 +25,7 @@ import { addScreenReaderRun } from "../screen-reader/audit-run.js";
 import { findWorkflowFiles, grepFor, listSessions, listWorkflows, writeBaselines } from "../screen-reader/baseline.js";
 import { keyboardResultsDir, screenReaderPaths } from "../screen-reader/paths.js";
 import type { Assessment, Finding, Severity, WcagLevel } from "../types.js";
-import { findingOnSection, planChecklist, renderChecklist, renderScanDetails, type ParsedChecklist, type PlannedGroup } from "./checklist-md.js";
+import { findingOnSection, planChecklist, renderChecklist, renderScanDetails, withAddedScreens, type ParsedChecklist, type PlannedGroup } from "./checklist-md.js";
 import { browserStackStep, findBrowserStackCsvs } from "./browserstack.js";
 import type { Prompter } from "./prompts.js";
 import { SCANNERS, WEB_CHECKED, webScannersToRun, type ScannerId } from "./web-scanners.js";
@@ -334,8 +334,9 @@ async function screenReaderTest(deps: WizardDeps, session: AuditSession | undefi
 
 /** Rewrite checklist.md (keeping testers' answers) and scan-details.md from the session's screens and runs. */
 export function writeChecklistFiles(cwd: string, session: AuditSession): { groups: PlannedGroup[]; previous: ParsedChecklist } {
-  const groups = planChecklist(session.screens, session.project.targets, session.project.targetLevel);
   const previous = loadChecklist(cwd, session.screens.map((s) => s.name));
+  // Keep screens testers added in the checklist (e.g. the nav bar) when it's regenerated.
+  const groups = planChecklist(withAddedScreens(session.screens, previous), session.project.targets, session.project.targetLevel);
   writeFileSync(
     checklistPath(cwd),
     renderChecklist({
