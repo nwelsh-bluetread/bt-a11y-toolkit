@@ -88,6 +88,11 @@
   details summary { cursor: pointer; color: var(--pass-ink); font-size: 13px; width: fit-content; }
   details p { margin: 6px 0 0; font-size: 14px; }
   .setup-detail { margin-top: 8px; }
+  .snippets { margin-top: 8px; font-size: 14px; }
+  .snippets ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+  .snippet-row { display: flex; gap: 8px; align-items: center; margin-top: 2px; }
+  .snippet-row code { flex: 1; overflow-wrap: anywhere; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .snippet-row .btn { padding: 2px 10px; font-size: 13px; }
 
   .checks { list-style: none; margin: 10px 0 0; padding: 0; }
   .check { border-top: 1px solid var(--line); padding: 10px 0 10px 10px; border-left: 4px solid transparent; }
@@ -1139,6 +1144,59 @@ function findItHtml(line) {
     .join('')}</dl></section>`;
 }
 
+// ---------- console snippets ----------
+// Handy lines for testing in the browser, shown on every screen with a Copy button. Edit this list to change them.
+const SNIPPETS = [
+  { label: 'Text spacing', where: 'paste into DevTools › Elements › Styles', code: 'line-height: 1.5 !important; letter-spacing: 0.12em !important;  word-spacing: 0.16em !important;' },
+  { label: 'Font scale', where: 'console', code: "document.documentElement.style.setProperty('font-size', '200%', 'important')" },
+  { label: 'Page title', where: 'console', code: 'document.title' },
+];
+const SNIPPETS_OPEN_KEY = 'bt-a11y-checklist-snippets-open';
+
+function snippetsHtml() {
+  return `<details class="snippets" id="snippets"${localStorage.getItem(SNIPPETS_OPEN_KEY) === '1' ? ' open' : ''}>
+    <summary>Console snippets</summary>
+    <ul>${SNIPPETS.map((x, i) => `<li>
+      <div class="snippet-head"><strong id="snip${i}">${esc(x.label)}</strong> <span class="muted">${esc(x.where)}</span></div>
+      <div class="snippet-row"><code>${esc(x.code)}</code><button type="button" class="btn copy-snippet" data-snippet="${i}" aria-describedby="snip${i}">Copy</button></div>
+    </li>`).join('')}</ul>
+    <p class="sr-only" id="snippetStatus" role="status"></p>
+  </details>`;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Older browsers / blocked clipboard API: copy through a hidden textarea.
+    const ta = Object.assign(document.createElement('textarea'), { value: text });
+    ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+main.addEventListener('click', async e => {
+  const btn = e.target.closest('.copy-snippet');
+  if (!btn) return;
+  const x = SNIPPETS[btn.dataset.snippet];
+  await copyText(x.code);
+  btn.textContent = 'Copied';
+  $('#snippetStatus').textContent = `${x.label} copied`;
+  setTimeout(() => {
+    btn.textContent = 'Copy';
+    const st = $('#snippetStatus');
+    if (st) st.textContent = '';
+  }, 1500);
+});
+
+// Stays open or closed as you move between screens.
+main.addEventListener('toggle', e => {
+  if (e.target.id === 'snippets') localStorage.setItem(SNIPPETS_OPEN_KEY, e.target.open ? '1' : '0');
+}, true);
+
 function renderScreen() {
   const s = doc.screens[state.current];
   const page = s.page;
@@ -1168,6 +1226,7 @@ function renderScreen() {
     </div>
     ${s.added ? `<div class="added-box"><span class="muted">Added by a tester: it has the checks every scanned ${webOnly() ? 'page' : 'screen'} has.</span><button type="button" class="btn" id="removePage">Remove ${webOnly() ? 'page' : 'screen'}</button></div>` : ''}
     ${s.index?.notes.length ? `<ul class="flags">${s.index.notes.map(n => `<li class="flag ${flagClass(n.replace(/^⚑\s*/, ''))}">${renderInline(n)}</li>`).join('')}</ul>` : ''}
+    ${snippetsHtml()}
     ${setup ? `<details class="setup-detail"><summary>Setup for ${PLATFORM_LABEL[s.platform]}</summary><p>${renderInline(setup)}</p></details>` : ''}
     ${s.groups.map(groupHtml).join('')}
     ${doc.other ? `<section class="group other" aria-labelledby="otherTitle">
