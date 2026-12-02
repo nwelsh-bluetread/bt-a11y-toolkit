@@ -128,6 +128,8 @@ Usage:
   bt-a11y report [options]      Build the audit from the scans + filled-in a11y-audit/checklist.md
   bt-a11y code [dir] [options]  Scan React Native source code (default: current folder)
   bt-a11y pdf-setup             Check/install what the summary PDF needs (Chrome, pikepdf, veraPDF)
+  bt-a11y context prompt        Print the prompt a client gives their AI to map the app (a11y-context/)
+  bt-a11y context check [dir]   Check an a11y-context/ folder (navigation map, urls.txt, workflows) before the audit
   bt-a11y update                Update the toolkit to the latest version from GitHub
   bt-a11y audit <tree.json> [options]
   bt-a11y lighthouse <url> [<url> ...] [options]
@@ -866,6 +868,28 @@ async function main(): Promise<void> {
   // Passed through as-is: its subcommands have their own flags (-g, --name, --selectors…).
   if (argv[0] === "kb" || argv[0] === "keyboard") {
     await runKeyboardCommand(argv.slice(1));
+    return;
+  }
+  if (argv[0] === "context") {
+    const { checkContext, CONTEXT_DIR } = await import("./context-check.js");
+    const { dirname, join, resolve } = await import("node:path");
+    if (argv[1] === "prompt") {
+      // Shipped with the package: one level up from src/ or dist/.
+      const { fileURLToPath } = await import("node:url");
+      const { readFileSync } = await import("node:fs");
+      process.stdout.write(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "docs", "client", "ai-context-prompt.md"), "utf8"));
+      return;
+    }
+    if (argv[1] !== "check") {
+      process.stdout.write(
+        "bt-a11y context prompt        Print the prompt a client gives their AI to write a11y-context/\n" +
+          "bt-a11y context check [dir]   Check an a11y-context/ folder before the audit (default: ./a11y-context)\n",
+      );
+      return;
+    }
+    const result = checkContext(resolve(process.cwd(), argv[2] ?? CONTEXT_DIR));
+    process.stdout.write(`${result.lines.join("\n")}\n`);
+    if (!result.ok) process.exitCode = 1;
     return;
   }
   if (argv[0] === "sr") {

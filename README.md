@@ -89,6 +89,13 @@ That's all the questions.
 
 #### What a context doc adds
 
+Don't have one? An AI coding assistant can write one from the code. `npx bt-a11y context
+prompt` prints a prompt to paste into it (also in
+[docs/client/ai-context-prompt.md](docs/client/ai-context-prompt.md), written so you can
+send it to a client). It writes an `a11y-context/` folder with a navigation map, `urls.txt`,
+key workflows and open questions. `npx bt-a11y` then offers that folder automatically.
+Check it first with `npx bt-a11y context check`.
+
 A navigation map, a document listing every screen with its route name, screen
 component, and deep link (plus a flow diagram, if you have one), makes the
 whole audit more accurate:

@@ -13,6 +13,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
+import { CONTEXT_DIR } from "../context-check.js";
 import { applyContext, mergeContexts, modalsByScreen, parseModals, parseNavigationMap, UNLISTED_GROUP, type NavigationContext } from "../context.js";
 import { MANUAL_CHECKLIST, TEST_MODES, TEST_PASSES, type AuditTarget, type ChecklistItem } from "../checklist.js";
 import { isReactNativeProject, RN_RULES, type CodeScanResult } from "../code-scan/react-native.js";
@@ -385,8 +386,13 @@ async function contextStep(deps: WizardDeps): Promise<{ files: string[]; ctx: Na
   return { files, ctx };
 }
 
-/** A likely context doc in the repo root or docs/, offered as the default. */
+/** Likely context docs, offered as the default: an a11y-context/ folder (docs/client/ai-context-prompt.md), else a nav map in the repo root or docs/. */
 function findContextDoc(cwd: string): string | undefined {
+  const prepared = join(cwd, CONTEXT_DIR);
+  if (existsSync(prepared)) {
+    const docs = readdirSync(prepared).filter((f) => /\.(md|markdown)$/i.test(f)).sort((a, b) => Number(!/nav|map|route/i.test(a)) - Number(!/nav|map|route/i.test(b)));
+    if (docs.length) return docs.map((f) => `${CONTEXT_DIR}/${f}`).join(", ");
+  }
   for (const dir of [".", "docs", "doc"]) {
     const abs = join(cwd, dir);
     if (!existsSync(abs)) continue;
@@ -545,7 +551,7 @@ async function webPages(deps: WizardDeps): Promise<string[]> {
   const { prompter: p, cwd, out } = deps;
   for (;;) {
     const raw = await p.input("Pages to audit — URLs (space-separated), a sitemap URL, or a URL list file:", {
-      default: existsSync(join(cwd, "urls.txt")) ? "urls.txt" : undefined,
+      default: ["urls.txt", `${CONTEXT_DIR}/urls.txt`].find((f) => existsSync(join(cwd, f))),
       required: true,
     });
     const tokens = splitList(raw);

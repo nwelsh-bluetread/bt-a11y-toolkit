@@ -37,7 +37,8 @@
     "src",
     "screen-reader/*.ts",
     "screen-reader/README.md",
-    "scripts/sr-*.ts"
+    "scripts/sr-*.ts",
+    "docs/client/ai-context-prompt.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
