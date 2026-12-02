@@ -241,6 +241,8 @@ export interface ContextModal {
   section: string;
   /** Listed as opening from every page (e.g. "Shell dialogs (every signed-in page)"). */
   everywhere?: boolean;
+  /** From workflow notes, which name modals loosely ("tenant-change modal"), not the navigation map. */
+  fromWorkflow?: boolean;
 }
 
 const MODAL_TAG = /\((dialog|modal|popup|popover|alert|sheet|bottom sheet|action sheet)\)/i;
@@ -341,7 +343,50 @@ function modalsInNotes(notes: string): string[] {
   return found;
 }
 
+const MODAL_WORD = /\b(modal|dialog|popup|pop-up|popover|alert|confirm(?:ation)?|lightbox|prompt|(?:bottom |action )?sheet)s?\b/i;
+
+/**
+ * Modals from workflow notes (docs/client/ai-context-prompt.md, workflows.md): each workflow's
+ * "**Interactive parts:**" line names them ("tenant-change modal — `src/…`; remove dialog — …"),
+ * and they open on the page in its "**Starts at:**" line. A workflow that starts on "any" page
+ * lists them as shared.
+ */
+export function parseWorkflowModals(md: string): ContextModal[] {
+  const out: ContextModal[] = [];
+  for (const block of md.split(/^##\s+Workflow:\s*/im).slice(1)) {
+    const title = block.split("\n")[0]!.trim();
+    const starts = /\*\*Starts at:?\*\*:?\s*(.+)/i.exec(block)?.[1] ?? "";
+    const codes = [...starts.matchAll(/`([^`]+)`/g)].map((m) => m[1]!);
+    const link = codes.find((c) => c.startsWith("/"))?.replace(/[?#].*$/, "");
+    const route = codes.find((c) => !c.startsWith("/")) ?? link;
+    const where: Partial<ContextModal> = /^\s*any\b/i.test(starts) ? { everywhere: true } : route ? { host: { route, ...(link ? { link } : {}) } } : {};
+    const parts = /\*\*Interactive parts:?\*\*:?\s*(.+)/i.exec(block)?.[1] ?? "";
+    for (const item of parts.split(/;\s*/)) {
+      // What it is, before " — `file`"; code spans read as their text, asides in brackets dropped.
+      const what = item.split(/\s+[—–]\s+/)[0]!.replace(/`([^`]*)`/g, "$1").replace(/\([^)]*\)/g, "");
+      for (const segment of what.split(/,\s*|\s+and\s+/)) {
+        const name = segment.replace(/\s+/g, " ").trim().replace(/[.:]+$/, "");
+        if (!name || name.length > 70 || !MODAL_WORD.test(name)) continue;
+        // "icon-only confirm button" is a button, not a dialog.
+        if (/\b(button|link|field|input)s?\b/i.test(name) && !/\b(modal|dialog|popup)s?\b/i.test(name)) continue;
+        out.push({ name: `${name.charAt(0).toUpperCase()}${name.slice(1)} — in workflow “${title}”`, section: "", fromWorkflow: true, ...where });
+      }
+    }
+  }
+  return out;
+}
+
 const stripTicks = (s: string) => s.replace(/`/g, "");
+/** "`TenantChangeModal` — …", "Tenant-change modal — …" → "tenantchange": the same modal named two ways. */
+const modalKey = (name: string) =>
+  stripTicks(name.split(" — ")[0]!)
+    .toLowerCase()
+    .replace(/\b(modal|dialog|popup|component|container|the|a)s?\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+const sameModal = (a: string, b: string) => {
+  const [x, y] = [modalKey(a), modalKey(b)];
+  return x === y || (x.length >= 5 && y.length >= 5 && (x.includes(y) || y.includes(x)));
+};
 // File paths in backticks read as their component: `src/…/edit-text-modal.component.ts` → `edit-text-modal`.
 const plain = (s: string) =>
   s
@@ -404,7 +449,8 @@ export function modalsByScreen(modals: ContextModal[], screens: ScreenInfo[]): M
       key = s.name;
     } else key = bySection(m.section)?.name ?? "";
     const list = out.get(key) ?? [];
-    if (!list.some((x) => x.toLowerCase() === m.name.toLowerCase())) list.push(m.name);
+    // A workflow's loose name for a modal already listed ("tenant-change modal" for `TenantChangeModal`) isn't added again.
+    if (!list.some((x) => (m.fromWorkflow ? sameModal(x, m.name) : x.toLowerCase() === m.name.toLowerCase()))) list.push(m.name);
     out.set(key, list);
   }
   return out;

@@ -209,14 +209,22 @@
   .captured-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .captured-check { display: flex; gap: 6px; align-items: center; }
   .captured-target { max-width: 28em; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--bg); color: inherit; font: inherit; }
+  .audit-notes { margin-top: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+  .audit-notes h3 { margin: 0; font: 600 16px/1.2 var(--serif); }
+  .audit-notes p { margin: 4px 0 6px; }
+  .audit-notes textarea { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
   .modals-box { margin-top: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
   .modals-box h3 { margin: 0; font: 600 16px/1.2 var(--serif); }
   .modals-box h3 .count { font: 500 13px var(--sans, inherit); color: var(--muted); margin-left: 6px; }
   .modals-box p { margin: 4px 0 6px; }
   .modal-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 2px; }
   .modal-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .modal-list label { display: flex; gap: 6px; align-items: baseline; }
-  .modal-add { display: flex; gap: 8px; }
+  .modal-list label { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; }
+  .modal-list .modal-name { font-weight: 600; }
+  .modal-list .modal-how { color: var(--muted); font-size: 13px; }
+  .modals-box .link { margin-top: 2px; }
+  .modal-add { display: flex; gap: 8px; margin-top: 6px; }
+  .modal-add[hidden] { display: none; }
   .modal-add input { flex: 1; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); color: inherit; font: inherit; }
   .saved-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
   .saved-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
@@ -330,6 +338,7 @@
       <li>Mark each check <strong>Pass</strong>, <strong>Fail</strong>, or <strong>N/A</strong>. Click the active button again to clear it.</li>
       <li><strong>Saved issues</strong> (button at the top): save an issue you'll log on several screens, like a reused component and its description. Click in a check, open Saved issues, and click <strong>Add to check</strong>; or type the component in an issue's <em>Component</em> field and the description fills in. Saved issues are kept in this browser.</li>
       <li><strong>Captured from VoiceOver</strong>: testing a website by hand with VoiceOver on? Run <code>npx bt-a11y sr capture --setup</code> once to get a keyboard shortcut that saves what VoiceOver just said under the page you're on. It shows up on that page (Chrome or Edge pick it up within a few seconds): pick the screen reader check it goes under and add it as an issue, or dismiss it. So you don't have to turn VoiceOver off to take notes.</li>
+      <li><strong>Notes for every page</strong> (under Modals) is one shared box: what you write there shows on every page and is saved under “Tester notes” at the end of checklist.md. <strong>Notes</strong> at the bottom of a page is for that page only.</li>
       <li><strong>Modals on this screen</strong>: dialogs and popups that open from the screen. Open each one, run the screen's checks on it too, and tick it. Add any you find; unticked modals count as left on the screen.</li>
       <li>Same problem on every screen (e.g. every page title is just the app name)? Fail the check on one, describe it, and tick <strong>Fails on every screen</strong> under the issue. Every other screen on that platform gets the same fail, and editing the issue updates them all. Blocked screens are left alone. Untick it to put the others back.</li>
       <li>Quicker: mark only the fails and N/As, then click <strong>Pass the rest of this screen</strong> at the bottom once you've tested everything. Checks the scan already failed aren't passed; confirm those yourself.</li>
@@ -409,6 +418,10 @@ const modalLines = modals => modals.filter(x => x.name.trim()).map(x => `> **Mod
 // What VoiceOver said, saved by `bt-a11y sr capture` while testing by hand: "> **Captured:** “Sign in, button”".
 const CAPTURED_LINE_RE = /^>\s*\*\*Captured:?\*\*:?\s*(.*)$/i;
 const capturedLines = list => list.filter(t => t.trim()).map(t => `> **Captured:** ${t.trim()}`);
+// The "# Tester notes" section at the end of checklist.md (NOTES_HEADING / NOTES_INTRO in checklist-md.ts):
+// notes for the whole audit, shown and editable on every page.
+const NOTES_HEADING = '# Tester notes';
+const NOTES_INTRO = 'Notes for the whole audit. The checklist app shows them on every page.';
 const noteLines = note => note.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `> **Note:** ${l}`);
 const CRITERIA_RE = /^\d+\.\d+\.\d+(\s*,\s*\d+\.\d+\.\d+)*$/;
 
@@ -503,6 +516,7 @@ function parseDoc(text) {
   let cur = null;
   let raw = null;
   let other = null;
+  let notes = null;
   let inComment = false;
 
   const pushRaw = line => {
@@ -539,6 +553,10 @@ function parseDoc(text) {
       if (PLATFORMS[head]) {
         zone = 'platform';
         platform = PLATFORMS[head];
+      } else if (/^Tester notes\b/.test(head)) {
+        zone = 'notes';
+        notes = startBlock({ type: 'auditNotes', lines: [line], dirty: false });
+        continue;
       } else if (/^Other findings\b/.test(head)) {
         zone = 'other';
         pushRaw(line);
@@ -550,6 +568,11 @@ function parseDoc(text) {
         zone = 'ignore';
       }
       pushRaw(line);
+      continue;
+    }
+
+    if (zone === 'notes') {
+      notes.lines.push(line);
       continue;
     }
 
@@ -665,7 +688,11 @@ function parseDoc(text) {
     pushRaw(line);
   }
 
-  return { title, blocks, screens, checks, refs, setups, other, sharedRows, screenNames: [...index.keys()], platforms: [...new Set(screens.map(s => s.platform))] };
+  // Files from before Tester notes existed get an empty one at the end, written once there's text.
+  notes ??= startBlock({ type: 'auditNotes', lines: [], dirty: false });
+  notes.text = notes.lines.slice(1).filter(l => l.trim() !== NOTES_INTRO).join('\n').trim();
+
+  return { title, blocks, screens, checks, refs, setups, other, notes, sharedRows, screenNames: [...index.keys()], platforms: [...new Set(screens.map(s => s.platform))] };
 }
 
 /**
@@ -764,6 +791,10 @@ function serialize(doc) {
       if (b === b.screen.capturedBlocks[0]) out.push(...capturedLines(b.screen.captured));
     } else if (b.type === 'modal') {
       if (b === b.screen.modalBlocks[0]) out.push(...modalLines(b.screen.modals));
+    } else if (b.type === 'auditNotes') {
+      if (!b.text.trim()) continue;
+      while (out.length && !out[out.length - 1].trim()) out.pop();
+      out.push('', NOTES_HEADING, '', NOTES_INTRO, '', ...b.text.trimEnd().split('\n'), '');
     } else if (b.type === 'other') {
       const lines = b.entries
         .map(e => (e.item ? (formatOther(e.item) ? `- [!] ${formatOther(e.item)}` : null) : e.raw))
@@ -803,6 +834,7 @@ function answerDiff(a, b) {
     }
     for (const s of d.screens) if (s.blocked) m.set(`blocked|${s.platform}|${s.name}`, s.blocked.reason.trim());
     for (const s of d.screens) if (s.note.trim()) m.set(`note|${s.platform}|${s.name}`, noteLines(s.note).join('\n'));
+    if (d.notes?.text) m.set('notes', d.notes.text);
     for (const s of d.screens) if (s.captured.length) m.set(`captured|${s.platform}|${s.name}`, s.captured.join('\n'));
     for (const s of d.screens) if (s.modals.length) m.set(`modals|${s.platform}|${s.name}`, modalLines(s.modals).join('\n'));
     for (const e of d.other?.entries ?? []) if (e.item && formatOther(e.item)) m.set(`other|${formatOther(e.item)}`, '');
@@ -1327,14 +1359,20 @@ main.addEventListener('click', e => {
 function modalsHtml(s) {
   const done = s.modals.filter(x => x.done).length;
   const noun = webOnly() ? 'page' : 'screen';
+  // "`EditUserModal` — Row Edit button": the name is the checkbox; how to open it is a hint after it.
+  const item = (x, i) => {
+    const [name, ...how] = x.name.split(' — ');
+    return `<li data-mi="${i}"><label><input type="checkbox" class="modal-done"${x.done ? ' checked' : ''}> <span class="modal-name">${renderInline(name)}</span>${how.length ? ` <span class="modal-how">${renderInline(how.join(' — '))}</span>` : ''}</label><button type="button" class="modal-remove" aria-label="Remove modal ${esc(name.replace(/`/g, ''))}">✕</button></li>`;
+  };
   return `<section class="modals-box" id="modalsBox" aria-labelledby="modalsTitle">
     <h3 id="modalsTitle">Modals on this ${noun}${s.modals.length ? ` <span class="count">${done} of ${s.modals.length} tested</span>` : ''}</h3>
-    <p class="muted" id="modalsHint">Dialogs and popups that open from this ${noun}. Open each one and run the checks below on it too (focus moves into it, Esc closes it, focus goes back to what opened it), then tick it. Log problems on the matching check, with the modal's name in <em>Component</em>.</p>
-    ${s.modals.length ? `<ul class="modal-list">${s.modals
-      .map((x, i) => `<li data-mi="${i}"><label><input type="checkbox" class="modal-done"${x.done ? ' checked' : ''}> ${renderInline(x.name)}</label><button type="button" class="modal-remove" aria-label="Remove modal ${esc(x.name.replace(/`/g, ''))}">✕</button></li>`)
-      .join('')}</ul>` : ''}
-    <form class="modal-add" id="modalAdd">
-      <input type="text" id="modalName" autocomplete="off" placeholder="Add a modal, e.g. Event editor — New Event or double-click a cell" aria-label="Modal to add" aria-describedby="modalsHint">
+    <p class="muted" id="modalsHint">${s.modals.length
+      ? 'Open each one and run the checks below on it too (focus moves in, Esc closes it, focus returns to what opened it), then tick it.'
+      : `None listed for this ${noun}. They come from the navigation map and workflows (<code>npx bt-a11y context add workflows.md</code> adds them to the audit).`}</p>
+    ${s.modals.length ? `<ul class="modal-list">${s.modals.map(item).join('')}</ul>` : ''}
+    <button type="button" class="link" id="modalAddOpen" aria-expanded="false" aria-controls="modalAdd">+ Add a modal you found</button>
+    <form class="modal-add" id="modalAdd" hidden>
+      <input type="text" id="modalName" autocomplete="off" placeholder="Its name, e.g. Event editor" aria-label="Name of the modal to add">
       <button type="submit" class="btn">Add</button>
     </form>
   </section>`;
@@ -1362,6 +1400,15 @@ main.addEventListener('change', e => {
   if (count) count.textContent = `${s.modals.filter(x => x.done).length} of ${s.modals.length} tested`;
 });
 
+main.addEventListener('click', e => {
+  const open = e.target.closest('#modalAddOpen');
+  if (!open) return;
+  const form = $('#modalAdd');
+  form.hidden = !form.hidden;
+  open.setAttribute('aria-expanded', String(!form.hidden));
+  if (!form.hidden) $('#modalName').focus();
+});
+
 main.addEventListener('submit', e => {
   if (e.target.id !== 'modalAdd') return;
   e.preventDefault();
@@ -1369,7 +1416,11 @@ main.addEventListener('submit', e => {
   if (!name) return;
   const s = doc.screens[state.current];
   setModals(s, [...s.modals, { name, done: false }]);
-  rerenderModals('#modalName');
+  rerenderModals();
+  // Keep the field open for the next one.
+  $('#modalAdd').hidden = false;
+  $('#modalAddOpen').setAttribute('aria-expanded', 'true');
+  $('#modalName').focus();
 });
 
 main.addEventListener('click', e => {
@@ -1380,6 +1431,22 @@ main.addEventListener('click', e => {
   setModals(s, s.modals.filter((_, k) => k !== i));
   rerenderModals(`.modal-list [data-mi="${Math.max(0, i - 1)}"] .modal-done`);
   if (!$('.modal-list')) $('#modalName').focus();
+});
+
+// ---------- notes for the whole audit ----------
+
+function auditNotesHtml() {
+  return `<section class="audit-notes" aria-labelledby="auditNotesTitle">
+    <h3 id="auditNotesTitle"><label for="auditNotes">Notes for every page</label></h3>
+    <p class="muted" id="auditNotesHint">Shown on every page: test accounts, what to check everywhere, reminders. Saved under “Tester notes” at the end of checklist.md. For notes about this page only, use Notes at the bottom.</p>
+    <textarea id="auditNotes" rows="3" aria-describedby="auditNotesHint">${esc(doc.notes.text)}</textarea>
+  </section>`;
+}
+
+main.addEventListener('input', e => {
+  if (e.target.id !== 'auditNotes') return;
+  doc.notes.text = e.target.value;
+  markDirty(doc.notes);
 });
 
 // ---------- console snippets ----------
@@ -1464,6 +1531,7 @@ function renderScreen() {
     </div>
     ${capturedHtml(s)}
     ${modalsHtml(s)}
+    ${auditNotesHtml()}
     ${s.added ? `<div class="added-box"><span class="muted">Added by a tester: it has the checks every scanned ${webOnly() ? 'page' : 'screen'} has.</span><button type="button" class="btn" id="removePage">Remove ${webOnly() ? 'page' : 'screen'}</button></div>` : ''}
     ${s.index?.notes.length ? `<ul class="flags">${s.index.notes.map(n => `<li class="flag ${flagClass(n.replace(/^⚑\s*/, ''))}">${renderInline(n)}</li>`).join('')}</ul>` : ''}
     ${snippetsHtml()}

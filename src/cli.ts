@@ -357,6 +357,38 @@ async function notifyIfOutdated(): Promise<void> {
   }
 }
 
+/** `bt-a11y context add <files…>` / `context refresh`: update the audit's docs and checklist without re-running scans. */
+async function runContextAdd(files: string[]): Promise<void> {
+  const [{ addContextFiles }, { loadSession, checklistPath }, { existsSync, readFileSync, statSync }, { resolve }] = await Promise.all([
+    import("./wizard/index.js"),
+    import("./wizard/session.js"),
+    import("node:fs"),
+    import("node:path"),
+  ]);
+  const cwd = process.cwd();
+  const session = loadSession(cwd);
+  if (!session) {
+    process.stderr.write("No audit here (a11y-audit/session.json). Run this from the folder you ran 'npx bt-a11y' in.\n");
+    process.exitCode = 1;
+    return;
+  }
+  const paths = files.map((f) => resolve(cwd, f));
+  const missing = paths.filter((f) => !existsSync(f) || !statSync(f).isFile());
+  if (missing.length) {
+    process.stderr.write(`Not found: ${missing.join(", ")}\n`);
+    process.exitCode = 1;
+    return;
+  }
+  const modals = () => (existsSync(checklistPath(cwd)) ? (readFileSync(checklistPath(cwd), "utf8").match(/^> \*\*Modal:\*\*/gm) ?? []).length : 0);
+  const before = modals();
+  addContextFiles(cwd, session, paths);
+  const after = modals();
+  process.stdout.write(
+    `${paths.length ? `Added ${paths.length} doc${paths.length === 1 ? "" : "s"}. ` : ""}Context docs: ${(session.context?.files ?? []).join(", ") || "none"}.\n` +
+      `Checklist refreshed, answers kept: ${after} modal${after === 1 ? "" : "s"} listed on pages (${after - before >= 0 ? "+" : ""}${after - before}).\n`,
+  );
+}
+
 /** Reinstall the toolkit from GitHub in the current project. */
 async function runUpdateCommand(): Promise<void> {
   const { checkForUpdate, dependencySpec, INSTALL_SPEC, installedCommit, latestCommit } = await import("./update.js");
@@ -880,10 +912,16 @@ async function main(): Promise<void> {
       process.stdout.write(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "docs", "client", "ai-context-prompt.md"), "utf8"));
       return;
     }
+    if (argv[1] === "add" || argv[1] === "refresh") {
+      await runContextAdd(argv[1] === "add" ? argv.slice(2) : []);
+      return;
+    }
     if (argv[1] !== "check") {
       process.stdout.write(
-        "bt-a11y context prompt        Print the prompt a client gives their AI to write a11y-context/\n" +
-          "bt-a11y context check [dir]   Check an a11y-context/ folder before the audit (default: ./a11y-context)\n",
+        "bt-a11y context prompt          Print the prompt a client gives their AI to write a11y-context/\n" +
+          "bt-a11y context check [dir]     Check an a11y-context/ folder before the audit (default: ./a11y-context)\n" +
+          "bt-a11y context add <files…>    Add docs (e.g. workflows.md) to this audit and refresh the checklist\n" +
+          "bt-a11y context refresh         Refresh the checklist from the audit's docs (modals per page), keeping answers\n",
       );
       return;
     }

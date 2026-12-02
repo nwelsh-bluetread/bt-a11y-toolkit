@@ -256,6 +256,32 @@ describe("checklist GUI — screen notes", () => {
   });
 });
 
+describe("checklist GUI — notes for every page", () => {
+  type WithNotes = Doc & { notes: { text: string; dirty: boolean } };
+
+  it("writes them at the end of the file, reads them back, and keeps them on regenerate", () => {
+    const doc = ui.parseDoc(md) as WithNotes;
+    expect(doc.notes.text).toBe("");
+    Object.assign(doc.notes, { text: "Test account: tester2 (ask Sam)\n\nCheck the footer on every page.", dirty: true });
+    const out = ui.serialize(doc);
+    expect(out.endsWith("# Tester notes\n\nNotes for the whole audit. The checklist app shows them on every page.\n\nTest account: tester2 (ask Sam)\n\nCheck the footer on every page.\n")).toBe(true);
+
+    const again = ui.parseDoc(out) as WithNotes;
+    expect(again.notes.text).toBe("Test account: tester2 (ask Sam)\n\nCheck the footer on every page.");
+    expect(ui.serialize(again)).toBe(out);
+    const parsed = parseChecklist(out);
+    expect(parsed.notes).toBe("Test account: tester2 (ask Sam)\n\nCheck the footer on every page.");
+    expect(parsed.other).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+
+    const regenerated = renderChecklist({ projectName: "Demo", targetLevel: "AA", groups: planChecklist(screens, ["ios", "android"], "AA"), runs, previous: parsed });
+    expect((ui.parseDoc(regenerated) as WithNotes).notes.text).toBe(again.notes.text);
+
+    Object.assign(again.notes, { text: "", dirty: true });
+    expect(ui.serialize(again)).not.toContain("# Tester notes");
+  });
+});
+
 describe("checklist GUI — modals on a screen", () => {
   type Screen = Doc["screens"][number] & { modals: Array<{ name: string; done: boolean }>; heading: { dirty: boolean }; modalBlocks: Array<{ dirty: boolean }> };
   const setModals = (s: Screen, modals: Screen["modals"]) => {

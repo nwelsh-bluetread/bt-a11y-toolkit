@@ -282,6 +282,7 @@ export function renderChecklist({ projectName, targetLevel, groups, runs, previo
     out.push("");
     out.push(previous.otherRaw.trimEnd());
   }
+  if (previous?.notes) out.push("", NOTES_HEADING, "", NOTES_INTRO, "", previous.notes);
   out.push("");
   return out.join("\n");
 }
@@ -645,14 +646,20 @@ export interface ParsedChecklist {
   other: OtherFinding[];
   /** Screens a tester added to the checklist ("> **Added by tester:** …" under the heading), per platform. */
   addedScreens: Array<{ target: AuditTarget; name: string }>;
+  /** The "# Tester notes" section: notes for the whole audit, shown on every page of the checklist app; kept on regenerate. */
+  notes: string;
   /** Raw text of the "Other findings" section below the instructions, kept on regenerate. */
   otherRaw: string;
   warnings: string[];
 }
 
 export function emptyChecklist(): ParsedChecklist {
-  return { rows: [], screenMarks: [], other: [], addedScreens: [], otherRaw: "", warnings: [] };
+  return { rows: [], screenMarks: [], other: [], addedScreens: [], notes: "", otherRaw: "", warnings: [] };
 }
+
+/** The last section of checklist.md: notes for the whole audit (the checklist app shows them on every page). */
+export const NOTES_HEADING = "# Tester notes";
+export const NOTES_INTRO = "Notes for the whole audit. The checklist app shows them on every page.";
 
 /** Marks a screen a tester added (the checklist GUI's Add screen), so regenerating the file keeps it. */
 export const ADDED_SCREEN_LINE = "> **Added by tester:** not found by the scan, so it has the standard screen checks.";
@@ -688,7 +695,7 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
     if (add.captured) (mark.captured ??= []).push(add.captured);
     marks.set(key, mark);
   };
-  let group: "mobile" | "web" | "other" | undefined;
+  let group: "mobile" | "web" | "other" | "notes" | undefined;
   /** The platform of the current "# iOS" / "# Android" / "# Website" part (new layout). */
   let partTarget: AuditTarget | undefined;
   /** Current "### Login" heading in the screen-by-screen layout. */
@@ -698,6 +705,7 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
   let lastRow: ChecklistRow | undefined;
   let inComment = false;
   const otherLines: string[] = [];
+  const notesLines: string[] = [];
   let otherIntroDone = false;
 
   md.split(/\r?\n/).forEach((line, index) => {
@@ -713,13 +721,25 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
 
     if (/^# /.test(line)) {
       partTarget = /^# iOS\b/.test(line) ? "ios" : /^# Android\b/.test(line) ? "android" : /^# Website\b/.test(line) ? "web" : undefined;
-      group = /^# (Mobile app|iOS|Android)\b/.test(line) ? "mobile" : /^# Website/.test(line) ? "web" : /^# Other findings/.test(line) ? "other" : undefined;
+      group = /^# (Mobile app|iOS|Android)\b/.test(line)
+        ? "mobile"
+        : /^# Website/.test(line)
+          ? "web"
+          : /^# Other findings/.test(line)
+            ? "other"
+            : /^# Tester notes\b/.test(line)
+              ? "notes"
+              : undefined;
       section = "";
       itemId = undefined;
       lastRow = undefined;
       return;
     }
 
+    if (group === "notes") {
+      if (line.trim() !== NOTES_INTRO) notesLines.push(line);
+      return;
+    }
     if (group === "other") {
       if (!otherIntroDone) {
         if (/^- /.test(line)) otherIntroDone = true;
@@ -891,6 +911,7 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
     );
   }
   result.otherRaw = otherLines.join("\n");
+  result.notes = notesLines.join("\n").trim();
   result.screenMarks = [...marks.values()];
   return result;
 }

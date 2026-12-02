@@ -14,7 +14,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readF
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
 import { CONTEXT_DIR } from "../context-check.js";
-import { applyContext, mergeContexts, modalsByScreen, parseModals, parseNavigationMap, UNLISTED_GROUP, type NavigationContext } from "../context.js";
+import { applyContext, mergeContexts, modalsByScreen, parseModals, parseNavigationMap, parseWorkflowModals, UNLISTED_GROUP, type NavigationContext } from "../context.js";
 import { MANUAL_CHECKLIST, TEST_MODES, TEST_PASSES, type AuditTarget, type ChecklistItem } from "../checklist.js";
 import { isReactNativeProject, RN_RULES, type CodeScanResult } from "../code-scan/react-native.js";
 import { FEATURE_LABEL, isFile, screensFromUrls, type ScreenDiscovery, type ScreenInfo } from "../code-scan/screens.js";
@@ -348,7 +348,10 @@ export function writeChecklistFiles(cwd: string, session: AuditSession): { group
       runs: session.automated,
       previous,
       contextFiles: session.context?.files,
-      contextModals: modalsByScreen(contextDocs(cwd, session).flatMap((text) => parseModals(text)), screens),
+      contextModals: modalsByScreen(
+        contextDocs(cwd, session).flatMap((text) => [...parseModals(text), ...parseWorkflowModals(text)]),
+        screens,
+      ),
     }),
     "utf8",
   );
@@ -402,6 +405,17 @@ function findContextDoc(cwd: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Add context docs to an existing audit (`bt-a11y context add`), e.g. workflows.md after the
+ * navigation map, and rewrite the checklist from them, keeping answers. No scans are re-run.
+ */
+export function addContextFiles(cwd: string, session: AuditSession, files: string[]): void {
+  const added = copyContextFiles(cwd, files);
+  session.context = { files: [...new Set([...(session.context?.files ?? []), ...added])] };
+  saveSession(cwd, session);
+  writeChecklistFiles(cwd, session);
+}
+
 function copyContextFiles(cwd: string, files: string[]): string[] {
   const dir = join(cwd, SESSION_DIR, "context");
   mkdirSync(dir, { recursive: true });
@@ -411,7 +425,6 @@ function copyContextFiles(cwd: string, files: string[]): string[] {
   });
 }
 
-/** Re-read the context docs saved with the audit. */
 /** Text of the audit's context docs (navigation map, sitemap, notes). */
 function contextDocs(cwd: string, session: AuditSession): string[] {
   return (session.context?.files ?? [])
@@ -420,6 +433,7 @@ function contextDocs(cwd: string, session: AuditSession): string[] {
     .map((f) => readFileSync(f, "utf8"));
 }
 
+/** Re-read the context docs saved with the audit. */
 function loadContext(cwd: string, session: AuditSession): NavigationContext {
   return mergeContexts(contextDocs(cwd, session).map((text) => parseNavigationMap(text)));
 }

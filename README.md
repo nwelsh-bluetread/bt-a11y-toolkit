@@ -128,6 +128,13 @@ Modals come from the same tables:
   (*Scheduler dialogs* → the scheduler page). If the section says *every
   page*, or matches no page, the modal is listed under App-wide.
 - A page row's notes can also name modals: `Modals: create user, edit user`.
+- Workflow notes add more: each `## Workflow:` lists the modals in its
+  **Interactive parts** line, placed on the page in its **Starts at** line. If
+  the navigation map already lists a modal, it isn't added again.
+
+To add a doc like `workflows.md` to an audit you've already started, run
+`npx bt-a11y context add path/to/workflows.md`. It refreshes the checklist
+and keeps your answers, without re-running the scans.
 
 Modals on pages that aren't in the audit are left out. Testers can add,
 tick, or remove modals in the checklist. Ticks and additions are kept when

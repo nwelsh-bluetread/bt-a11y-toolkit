@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScreenInfo } from "../src/code-scan/screens.js";
-import { applyContext, mergeContexts, modalsByScreen, parseModals, parseNavigationMap, reachedFrom, UNLISTED_GROUP } from "../src/context.js";
+import { applyContext, mergeContexts, modalsByScreen, parseModals, parseNavigationMap, parseWorkflowModals, reachedFrom, UNLISTED_GROUP } from "../src/context.js";
 import { parseChecklist, planChecklist, renderChecklist } from "../src/wizard/checklist-md.js";
 
 /** A navigation map in the same shape teams write by hand (tables + a Mermaid flowchart). */
@@ -184,5 +184,40 @@ describe("modals from a navigation map", () => {
       { name: "Duplicate warning", done: false },
       { name: "`AddCustomer` — From the editor (inside Event editor)", done: false },
     ]);
+  });
+});
+
+describe("modals from workflow notes", () => {
+  const workflows = `# Workflows
+
+## Workflow: Edit an appointment
+- **Starts at:** \`scheduler\` — \`/app/scheduler?view=week\`
+- **Steps:** 1. Click an event.
+- **Interactive parts:** quick-info popup, recurrence alert and delete alert — \`src/canvas/\`; confirm dialog — \`core-confirm-dialog\` in \`src/core/\`; icon-only confirm button (name from \`title\`) — same file; drag/resize.
+
+## Workflow: Session timeout
+- **Starts at:** any signed-in page, e.g. \`scheduler\` — \`/app/scheduler\`
+- **Interactive parts:** timeout modal — \`src/session-timeout-modal.component.html\`.
+`;
+  const web = (path: string): ScreenInfo => ({ name: path, kind: "web", url: `https://x.test${path}` });
+
+  it("reads the modals each workflow names, on the page it starts at, and leaves out buttons", () => {
+    const modals = parseWorkflowModals(workflows);
+    expect(modals.map((m) => m.name.split(" — ")[0])).toEqual(["Quick-info popup", "Recurrence alert", "Delete alert", "Confirm dialog", "Timeout modal"]);
+    expect(modals[0]).toMatchObject({ host: { route: "scheduler", link: "/app/scheduler" }, fromWorkflow: true });
+    expect(modals[0]!.name).toBe("Quick-info popup — in workflow “Edit an appointment”");
+    expect(modals[4]).toMatchObject({ everywhere: true });
+  });
+
+  it("doesn't add a workflow's name for a modal the navigation map already lists", () => {
+    const nav = parseModals(`## Shared dialogs (every page)
+
+| Route | Component | Deep link | Notes |
+|---|---|---|---|
+| (dialog) \`SessionTimeoutModalComponent\` | \`src/x.ts\` | — | Opens after inactivity. |
+`);
+    const byScreen = modalsByScreen([...nav, ...parseWorkflowModals(workflows)], [web("/app/scheduler")]);
+    expect(byScreen.get("")).toEqual(["`SessionTimeoutModal` — Opens after inactivity"]);
+    expect(byScreen.get("/app/scheduler")).toHaveLength(4);
   });
 });
