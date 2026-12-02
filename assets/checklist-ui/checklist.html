@@ -200,6 +200,14 @@
   #addPageName { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); color: inherit; font: inherit; }
   .add-page-error { color: var(--fail-ink); min-height: 1.2em; margin: 6px 0; font-size: 14px; }
   .added-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
+  .saved-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+  .saved-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .saved-text { flex: 1 1 320px; font-size: 14px; }
+  .saved-actions { display: flex; gap: 6px; }
+  .saved-fields { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; font-size: 14px; }
+  .saved-fields label { display: grid; gap: 3px; }
+  .saved-fields .grow { flex: 1 1 320px; }
+  .saved-fields input, .saved-fields select { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); color: inherit; font: inherit; }
   .fail-all { display: flex; gap: 6px; align-items: baseline; margin-top: 8px; font-size: 14px; }
   .screen-notes textarea { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); color: inherit; font: inherit; font-size: 14px; resize: vertical; }
   .blocked-box input[type=text] { flex: 1 1 280px; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); }
@@ -217,6 +225,7 @@
     <button type="button" class="btn" id="openBtn">Open checklist.md…</button>
     <button type="button" class="btn primary" id="enableWriteBtn" hidden>Allow saving to file</button>
     <button type="button" class="btn" id="downloadBtn" hidden>Download .md</button>
+    <button type="button" class="btn" id="savedBtn" hidden>Saved issues</button>
     <button type="button" class="btn" id="sharedBtn" hidden>Components</button>
     <button type="button" class="btn" id="helpBtn">Help <kbd>?</kbd></button>
     <span class="save-status" id="saveStatus" role="status" aria-live="polite"></span>
@@ -260,6 +269,25 @@
 </dialog>
 <datalist id="componentList"></datalist>
 
+<dialog id="savedDialog" aria-labelledby="savedTitle">
+  <div class="dlg-head"><h2 id="savedTitle">Saved issues</h2><button type="button" class="btn" data-close>Close</button></div>
+  <div class="dlg-body">
+    <p class="muted">Issues you'll log on several screens, e.g. a reused component. Save one once, then add it to any check from here, or type its component in an issue's <em>Component</em> field to fill in the description. Kept in this browser.</p>
+    <p id="savedTarget"></p>
+    <div id="savedList"></div>
+    <form id="savedForm" class="saved-form">
+      <h3>Save an issue</h3>
+      <div class="saved-fields">
+        <label>Component <input type="text" id="savedComp" list="componentList" placeholder="e.g. kendo-dateinput" autocomplete="off"></label>
+        <label class="grow">Description <input type="text" id="savedText" placeholder="What's wrong, e.g. Date parts are read as 'spin button' with no label" autocomplete="off"></label>
+        <label>Severity <select id="savedSev"></select></label>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+      <p class="add-page-error" id="savedError" role="alert"></p>
+    </form>
+  </div>
+</dialog>
+
 <dialog id="addPageDialog" aria-labelledby="addPageTitle">
   <form method="dialog" id="addPageForm">
     <div class="dlg-head"><h2 id="addPageTitle">Add a screen</h2></div>
@@ -282,6 +310,7 @@
     <ul>
       <li>Pick a screen on the left and work down its checks. If the audit covers more than one platform (for example iOS and Android), each screen has a tab per platform; the tab you pick stays selected as you move between screens. <strong>Setup</strong> says which device or browser settings to have ready.</li>
       <li>Mark each check <strong>Pass</strong>, <strong>Fail</strong>, or <strong>N/A</strong>. Click the active button again to clear it.</li>
+      <li><strong>Saved issues</strong> (button at the top): save an issue you'll log on several screens, like a reused component and its description. Click in a check, open Saved issues, and click <strong>Add to check</strong>; or type the component in an issue's <em>Component</em> field and the description fills in. Saved issues are kept in this browser.</li>
       <li>Same problem on every screen (e.g. every page title is just the app name)? Fail the check on one, describe it, and tick <strong>Fails on every screen</strong> under the issue. Every other screen on that platform gets the same fail, and editing the issue updates them all. Blocked screens are left alone. Untick it to put the others back.</li>
       <li>Quicker: mark only the fails and N/As, then click <strong>Pass the rest of this screen</strong> at the bottom once you've tested everything. Checks the scan already failed aren't passed; confirm those yourself.</li>
       <li>On a fail, describe each problem and pick a severity (it's Low unless you change it). The first issue goes on the check's line; the rest go on indented lines below it.</li>
@@ -984,7 +1013,8 @@ function refreshComponents() {
     if (input && span) span.outerHTML = countHtml(input.value);
   });
   const shared = doc.sharedRows.map(r => r[0].replace(/`/g, '').trim());
-  const names = [...new Map([...shared, ...[...state.tally.values()].map(t => t.name)].map(n => [compKey(n), n])).values()].filter(Boolean);
+  const saved = loadSaved().map(x => x.component).filter(Boolean);
+  const names = [...new Map([...shared, ...saved, ...[...state.tally.values()].map(t => t.name)].map(n => [compKey(n), n])).values()].filter(Boolean);
   $('#componentList').innerHTML = names.sort((a, b) => a.localeCompare(b)).map(n => `<option value="${esc(n)}"></option>`).join('');
   const rows = [...state.tally.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   $('#componentTally').innerHTML = rows.length
@@ -1472,7 +1502,16 @@ main.addEventListener('input', e => {
   if (li) {
     const c = doc.checks[li.dataset.ci];
     const linked = failAllOn(c);
-    c.issues[Number(row.dataset.ii)][field] = t.value;
+    const issue = c.issues[Number(row.dataset.ii)];
+    issue[field] = t.value;
+    // A saved issue's component fills in an empty description (and its severity).
+    const saved = field === 'component' && !issue.text.trim() && savedFor(t.value);
+    if (saved) {
+      issue.text = saved.text;
+      if (saved.severity) issue.severity = saved.severity;
+      row.querySelector('.itext').value = saved.text;
+      row.querySelector('select[data-field="severity"]').value = saved.severity || 'low';
+    }
     markDirty(c);
     // With "Fails on every screen" ticked, edits go to every screen.
     if (linked) siblings(c).forEach(x => copyFail(c, x));
@@ -1737,6 +1776,8 @@ function loadText(text, name, { source = 'open' } = {}) {
   $('#addPageBtn').textContent = `+ Add ${noun.slice(0, -1)}`;
   $('#addPageTitle').textContent = `Add a ${noun.slice(0, -1)}`;
   $('#sharedBtn').hidden = false;
+  $('#savedBtn').hidden = false;
+  refreshSavedCount();
   $('#sharedSection').hidden = !doc.sharedRows.length;
   $('#sharedTable').innerHTML = doc.sharedRows.length
     ? `<table><thead><tr><th>Component</th><th>Used on</th><th>Scan found</th><th>WCAG</th></tr></thead><tbody>${doc.sharedRows
@@ -1868,6 +1909,114 @@ $('#downloadBtn').addEventListener('click', () => {
   URL.revokeObjectURL(url);
   setStatus(`Downloaded ${state.fileName}. Move it into a11y-audit/ to replace the old one.`);
 });
+
+// ---------- saved issues ----------
+// Issues a tester expects to log on several screens (e.g. a reused component), kept in this browser per audit.
+const SAVED_KEY = scoped('bt-a11y-checklist-saved-issues');
+const loadSaved = () => {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+};
+const storeSaved = list => localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+const savedFor = component => (component.trim() ? loadSaved().find(x => x.component && compKey(x.component) === compKey(component)) : undefined);
+
+function refreshSavedCount() {
+  const n = loadSaved().length;
+  $('#savedBtn').textContent = n ? `Saved issues (${n})` : 'Saved issues';
+}
+
+/** The check the tester was last on, if it's on the screen shown. */
+const savedTargetRow = () => (state.lastRow && main.contains(state.lastRow) ? state.lastRow : null);
+
+function renderSaved() {
+  const list = loadSaved();
+  const li = savedTargetRow();
+  const c = li && doc.checks[li.dataset.ci];
+  $('#savedTarget').innerHTML = c
+    ? `Adding to <strong>${esc(c.ids)} ${esc(c.text)}</strong> on ${esc(c.screen.page?.name ?? c.screen.name)} (${PLATFORM_LABEL[c.screen.platform]}).`
+    : '<span class="muted">To add one to a check, click in that check first, then open Saved issues.</span>';
+  $('#savedList').innerHTML = list.length
+    ? `<ul class="saved-list">${list
+        .map((x, i) => `<li data-si="${i}">
+          <div class="saved-text">${x.component ? `<code>${esc(x.component)}</code> ` : ''}${esc(x.text)} <span class="muted">(${cap(x.severity || 'low')})</span></div>
+          <div class="saved-actions">
+            ${c ? `<button type="button" class="btn primary saved-use">Add to check</button>` : ''}
+            <button type="button" class="btn saved-copy">Copy</button>
+            <button type="button" class="btn saved-delete" aria-label="Delete saved issue ${i + 1}">Delete</button>
+          </div>
+        </li>`)
+        .join('')}</ul>`
+    : '<p class="muted">Nothing saved yet.</p>';
+}
+
+$('#savedSev').innerHTML = SEVERITIES.map(s => `<option value="${s}"${s === 'low' ? ' selected' : ''}>${cap(s)}</option>`).join('');
+
+$('#savedBtn').addEventListener('click', () => {
+  renderSaved();
+  $('#savedError').textContent = '';
+  $('#savedDialog').showModal();
+});
+
+$('#savedForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const component = $('#savedComp').value.replace(/`/g, '').trim();
+  const text = $('#savedText').value.replace(/\s+/g, ' ').trim();
+  if (!text) {
+    $('#savedError').textContent = 'Write a description.';
+    $('#savedText').focus();
+    return;
+  }
+  const list = loadSaved().filter(x => !(component && x.component && compKey(x.component) === compKey(component)));
+  list.push({ component, text, severity: $('#savedSev').value });
+  storeSaved(list);
+  $('#savedComp').value = $('#savedText').value = '';
+  $('#savedSev').value = 'low';
+  $('#savedError').textContent = '';
+  renderSaved();
+  refreshSavedCount();
+  refreshComponents();
+  $('#savedComp').focus();
+});
+
+$('#savedList').addEventListener('click', async e => {
+  const row = e.target.closest('[data-si]');
+  if (!row) return;
+  const list = loadSaved();
+  const x = list[row.dataset.si];
+  if (e.target.closest('.saved-delete')) {
+    list.splice(Number(row.dataset.si), 1);
+    storeSaved(list);
+    renderSaved();
+    refreshSavedCount();
+    ($('#savedList .saved-delete') ?? $('#savedComp')).focus();
+  } else if (e.target.closest('.saved-copy')) {
+    await copyText(x.component ? `${x.component} — ${x.text}` : x.text);
+    e.target.textContent = 'Copied';
+    setTimeout(() => (e.target.textContent = 'Copy'), 1500);
+  } else if (e.target.closest('.saved-use')) {
+    const li = savedTargetRow();
+    if (!li) return;
+    $('#savedDialog').close();
+    addSavedIssue(doc.checks[li.dataset.ci], li, x);
+  }
+});
+
+/** Fail the check (if it isn't already) and put the saved issue in its first empty issue, or a new one. */
+function addSavedIssue(c, li, x) {
+  const linked = failAllOn(c);
+  if (c.mark !== '!') setMark(c, '!', li);
+  let k = c.issues.findIndex(i => !i.text.trim() && !i.component?.trim());
+  if (k < 0) k = c.issues.push({ text: '', severity: '' }) - 1;
+  c.issues[k] = { text: x.text, severity: x.severity || '', ...(x.component ? { component: x.component } : {}) };
+  markDirty(c);
+  if (linked) siblings(c).forEach(o => copyFail(c, o));
+  updateRow(li, c);
+  refreshStatus();
+  li.querySelectorAll('.itext')[k]?.focus();
+}
 
 // ---------- adding and removing screens ----------
 
