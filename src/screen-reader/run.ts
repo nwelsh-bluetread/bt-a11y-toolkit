@@ -10,6 +10,7 @@
  *   check      validate the workflow files (--selectors: against the live pages)
  *   baseline   write a read + Tab-through workflow for each page
  *   findings   turn the transcripts into audit findings (= bt-a11y screen-reader)
+ *   capture    while testing by hand: save what VoiceOver just said under the current page
  */
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -78,6 +79,9 @@ sessions/ (saved sign-ins, never committed).
   bt-a11y sr check [--selectors]       Validate the workflow files
   bt-a11y sr baseline [<url> ...] [--session <n>]  Write a read + Tab-through workflow per page
                                        (default: the audit's pages, or ./urls.txt)
+  bt-a11y sr capture [--setup]         Testing by hand: save what VoiceOver just said under the
+                                       page in front, for the checklist page. --setup makes a
+                                       keyboard shortcut for it.
 
 The guided audit (npx bt-a11y → Screen reader test) runs these for you.
 `;
@@ -143,6 +147,10 @@ export async function runSr(argv: string[], findings: () => Promise<void>): Prom
     return;
   }
   if (command === "findings") return findings();
+  if (command === "capture") {
+    const { runCapture } = await import("./capture.js");
+    return runCapture(rest, cwd);
+  }
 
   if (command === "skip") {
     const what = rest[0] === "workflow" ? "workflow" : "step";

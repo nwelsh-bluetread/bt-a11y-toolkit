@@ -234,6 +234,7 @@ export function renderChecklist({ projectName, targetLevel, groups, runs, previo
           const fromDoc = (contextModals?.get(section.screen?.name ?? "") ?? []).filter((n) => !keptModals.some((k) => modalKey(k.name) === modalKey(n)));
           const modals = [...keptModals, ...fromDoc.map((name) => ({ name, done: false }))];
           if (modals.length) out.push("", ...modals.map((m) => `> **Modal:** [${m.done ? "x" : " "}] ${m.name}`));
+          if (mark?.captured?.length) out.push("", ...mark.captured.map((c) => `> **Captured:** ${c}`));
           for (const mode of modesHere) {
             const checks = here.filter((c) => c.item.mode === mode.id);
             if (checks.length === 0) continue;
@@ -633,6 +634,8 @@ export interface ScreenMark {
   note?: string;
   /** Modals to open and test on the screen ("> **Modal:** [ ] Event editor"), ticked once tested. */
   modals?: Array<{ name: string; done: boolean }>;
+  /** What VoiceOver said, saved with `bt-a11y sr capture` ("> **Captured:** “…”"), not yet turned into issues. */
+  captured?: string[];
 }
 
 export interface ParsedChecklist {
@@ -675,13 +678,14 @@ export function withAddedScreens(screens: ScreenInfo[], checklist: ParsedCheckli
 export function parseChecklist(md: string, knownScreens: string[] = []): ParsedChecklist {
   const result = emptyChecklist();
   const marks = new Map<string, ScreenMark>();
-  const addMark = (target: AuditTarget, screen: string | undefined, add: { blocked?: { reason: string }; note?: string; modal?: { name: string; done: boolean } }) => {
-    if (!add.blocked && !add.note && !add.modal) return;
+  const addMark = (target: AuditTarget, screen: string | undefined, add: { blocked?: { reason: string }; note?: string; modal?: { name: string; done: boolean }; captured?: string }) => {
+    if (!add.blocked && !add.note && !add.modal && !add.captured) return;
     const key = `${target}|${screen ?? ""}`;
     const mark = marks.get(key) ?? { target, ...(screen ? { screen } : {}) };
     if (add.blocked) mark.blocked = { reason: [mark.blocked?.reason, add.blocked.reason].filter(Boolean).join("; ") };
     if (add.note && !mark.note?.includes(add.note)) mark.note = [mark.note, add.note].filter(Boolean).join("; ");
     if (add.modal) (mark.modals ??= []).push(add.modal);
+    if (add.captured) (mark.captured ??= []).push(add.captured);
     marks.set(key, mark);
   };
   let group: "mobile" | "web" | "other" | undefined;
@@ -760,6 +764,12 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
       const target = partTarget;
       const name = screenHeading;
       if (!result.addedScreens.some((a) => a.target === target && a.name === name)) result.addedScreens.push({ target, name });
+      return;
+    }
+    const capturedLine = screenHeading !== undefined && partTarget ? /^>\s*\*\*Captured:?\*\*:?\s*(.*)$/i.exec(line) : null;
+    if (capturedLine) {
+      const text = capturedLine[1]!.trim();
+      if (text) addMark(partTarget!, isAppWideHeading(screenHeading!) ? undefined : screenHeading, { captured: text });
       return;
     }
     const modalLine = screenHeading !== undefined && partTarget ? /^>\s*\*\*Modal:?\*\*:?\s*(?:\[(.?)\]\s*)?(.*)$/i.exec(line) : null;

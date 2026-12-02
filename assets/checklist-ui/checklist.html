@@ -200,6 +200,13 @@
   #addPageName { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); color: inherit; font: inherit; }
   .add-page-error { color: var(--fail-ink); min-height: 1.2em; margin: 6px 0; font-size: 14px; }
   .added-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
+  .captured-box { margin-top: 12px; padding: 10px 14px; background: var(--fail-bg); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+  .captured-box h3 { margin: 0; font: 600 16px/1.2 var(--serif); }
+  .captured-box h3 .count { font: 500 13px var(--sans, inherit); color: var(--muted); margin-left: 6px; }
+  .captured-box p { margin: 4px 0 6px; }
+  .captured-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .captured-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+  .captured-actions { display: flex; gap: 6px; }
   .modals-box { margin-top: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
   .modals-box h3 { margin: 0; font: 600 16px/1.2 var(--serif); }
   .modals-box h3 .count { font: 500 13px var(--sans, inherit); color: var(--muted); margin-left: 6px; }
@@ -320,6 +327,7 @@
       <li>Pick a screen on the left and work down its checks. If the audit covers more than one platform (for example iOS and Android), each screen has a tab per platform; the tab you pick stays selected as you move between screens. <strong>Setup</strong> says which device or browser settings to have ready.</li>
       <li>Mark each check <strong>Pass</strong>, <strong>Fail</strong>, or <strong>N/A</strong>. Click the active button again to clear it.</li>
       <li><strong>Saved issues</strong> (button at the top): save an issue you'll log on several screens, like a reused component and its description. Click in a check, open Saved issues, and click <strong>Add to check</strong>; or type the component in an issue's <em>Component</em> field and the description fills in. Saved issues are kept in this browser.</li>
+      <li><strong>Captured from VoiceOver</strong>: testing a website by hand with VoiceOver on? Run <code>npx bt-a11y sr capture --setup</code> once to get a keyboard shortcut that saves what VoiceOver just said under the page you're on. It shows up here (Chrome or Edge pick it up within a few seconds) to add as an issue or dismiss, so you don't have to turn VoiceOver off to take notes.</li>
       <li><strong>Modals on this screen</strong>: dialogs and popups that open from the screen. Open each one, run the screen's checks on it too, and tick it. Add any you find; unticked modals count as left on the screen.</li>
       <li>Same problem on every screen (e.g. every page title is just the app name)? Fail the check on one, describe it, and tick <strong>Fails on every screen</strong> under the issue. Every other screen on that platform gets the same fail, and editing the issue updates them all. Blocked screens are left alone. Untick it to put the others back.</li>
       <li>Quicker: mark only the fails and N/As, then click <strong>Pass the rest of this screen</strong> at the bottom once you've tested everything. Checks the scan already failed aren't passed; confirm those yourself.</li>
@@ -396,6 +404,9 @@ const ADDED_SECTION = 'Added by tester';
 // "> **Modal:** [ ] Event editor — New Event or double-click a cell"; [x] once tested.
 const MODAL_LINE_RE = /^>\s*\*\*Modal:?\*\*:?\s*(?:\[(.?)\]\s*)?(.*)$/i;
 const modalLines = modals => modals.filter(x => x.name.trim()).map(x => `> **Modal:** [${x.done ? 'x' : ' '}] ${x.name.replace(/\s+/g, ' ').trim()}`);
+// What VoiceOver said, saved by `bt-a11y sr capture` while testing by hand: "> **Captured:** “Sign in, button”".
+const CAPTURED_LINE_RE = /^>\s*\*\*Captured:?\*\*:?\s*(.*)$/i;
+const capturedLines = list => list.filter(t => t.trim()).map(t => `> **Captured:** ${t.trim()}`);
 const noteLines = note => note.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `> **Note:** ${l}`);
 const CRITERIA_RE = /^\d+\.\d+\.\d+(\s*,\s*\d+\.\d+\.\d+)*$/;
 
@@ -579,6 +590,8 @@ function parseDoc(text) {
         screen.noteBlocks = [];
         screen.modals = [];
         screen.modalBlocks = [];
+        screen.captured = [];
+        screen.capturedBlocks = [];
         screens.push(screen);
         group = null;
         continue;
@@ -593,6 +606,12 @@ function parseDoc(text) {
         const last = blocks[blocks.length - 1];
         if (!raw && last?.type === 'note' && last.screen === screen) last.lines.push(line);
         else screen.noteBlocks.push(startBlock({ type: 'note', screen, lines: [line], dirty: false }));
+        continue;
+      } else if (screen && (m = line.match(CAPTURED_LINE_RE))) {
+        if (m[1].trim()) screen.captured.push(m[1].trim());
+        const last = blocks[blocks.length - 1];
+        if (!raw && last?.type === 'captured' && last.screen === screen) last.lines.push(line);
+        else screen.capturedBlocks.push(startBlock({ type: 'captured', screen, lines: [line], dirty: false }));
         continue;
       } else if (screen && (m = line.match(MODAL_LINE_RE))) {
         if (m[2].trim()) screen.modals.push({ name: m[2].trim(), done: /x/i.test(m[1] ?? '') });
@@ -734,10 +753,13 @@ function serialize(doc) {
       if (b.screen.blocked && !b.screen.blockedBlock) out.push('', blockedLine(b.screen.blocked.reason));
       if (b.screen.note.trim() && !b.screen.noteBlocks.length) out.push('', ...noteLines(b.screen.note));
       if (modalLines(b.screen.modals).length && !b.screen.modalBlocks.length) out.push('', ...modalLines(b.screen.modals));
+      if (b.screen.captured.length && !b.screen.capturedBlocks.length) out.push('', ...capturedLines(b.screen.captured));
     } else if (b.type === 'blocked') {
       if (b.screen.blocked) out.push(blockedLine(b.screen.blocked.reason));
     } else if (b.type === 'note') {
       if (b === b.screen.noteBlocks[0]) out.push(...noteLines(b.screen.note));
+    } else if (b.type === 'captured') {
+      if (b === b.screen.capturedBlocks[0]) out.push(...capturedLines(b.screen.captured));
     } else if (b.type === 'modal') {
       if (b === b.screen.modalBlocks[0]) out.push(...modalLines(b.screen.modals));
     } else if (b.type === 'other') {
@@ -763,8 +785,9 @@ function screenStatus(s, doc) {
   const others = doc?.other ? doc.other.entries.filter(e => e.item && formatOther(e.item) && otherOnScreen(e.item, s)).length : 0;
   const left = checks.length - pass - fail - na + unreviewed;
   // Modals still to open and test keep the screen from being finished.
-  const modalsLeft = (s.modals ?? []).filter(x => !x.done).length;
-  return { total: checks.length, pass, fail, na, unreviewed, left, modalsLeft, others, blocked: Boolean(s.blocked), failed: fail > 0 || others > 0, done: left === 0 && modalsLeft === 0 };
+  // So do VoiceOver captures not yet turned into issues or dismissed.
+  const modalsLeft = (s.modals ?? []).filter(x => !x.done).length + (s.captured ?? []).length;
+  return { total: checks.length, pass, fail, na, unreviewed, left, modalsLeft, captured: (s.captured ?? []).length, others, blocked: Boolean(s.blocked), failed: fail > 0 || others > 0, done: left === 0 && modalsLeft === 0 };
 }
 /**
  * How many answers differ between two parsed checklists: marks, issues, notes, Blocked, and
@@ -778,6 +801,7 @@ function answerDiff(a, b) {
     }
     for (const s of d.screens) if (s.blocked) m.set(`blocked|${s.platform}|${s.name}`, s.blocked.reason.trim());
     for (const s of d.screens) if (s.note.trim()) m.set(`note|${s.platform}|${s.name}`, noteLines(s.note).join('\n'));
+    for (const s of d.screens) if (s.captured.length) m.set(`captured|${s.platform}|${s.name}`, s.captured.join('\n'));
     for (const s of d.screens) if (s.modals.length) m.set(`modals|${s.platform}|${s.name}`, modalLines(s.modals).join('\n'));
     for (const e of d.other?.entries ?? []) if (e.item && formatOther(e.item)) m.set(`other|${formatOther(e.item)}`, '');
     return m;
@@ -844,7 +868,7 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 const webOnly = () => !!doc && doc.platforms.length === 1 && doc.platforms[0] === 'web';
 
 let doc = null;
-const state = { fileName: '', handle: null, pendingHandle: null, lastModified: 0, current: 0, platform: '', saveTimer: null, saving: false, conflict: false };
+const state = { fileName: '', handle: null, pendingHandle: null, lastModified: 0, current: 0, platform: '', saveTimer: null, saving: false, conflict: false, unsaved: false };
 
 function renderInline(md) {
   return esc(md)
@@ -1180,7 +1204,8 @@ function finishHtml(s) {
   const scan = status(s).unreviewed;
   const modalsLeft = status(s).modalsLeft;
   const scanNote = (scan ? ` ${scan} check${scan === 1 ? '' : 's'} the scan failed still need${scan === 1 ? 's' : ''} you to confirm.` : '') +
-    (modalsLeft ? ` ${modalsLeft} modal${modalsLeft === 1 ? '' : 's'} not ticked as tested yet (see Modals at the top).` : '');
+    (modalsLeft - status(s).captured ? ` ${modalsLeft - status(s).captured} modal${modalsLeft - status(s).captured === 1 ? '' : 's'} not ticked as tested yet (see Modals at the top).` : '') +
+    (status(s).captured ? ` ${status(s).captured} VoiceOver capture${status(s).captured === 1 ? '' : 's'} still to add as issues or dismiss (at the top).` : '');
   if (!open) return scanNote ? `<p>Every ${scan ? 'other ' : ''}check is answered.${scanNote}</p>${scan ? nextOpenBtn : ''}` : '<p>Every check on this screen is answered.</p>';
   return `<p><strong>${open} check${open === 1 ? '' : 's'} not answered yet</strong> (marked <span class="todo-tag" style="display:inline-block">To do</span>). Tested everything and found no other problems? Pass the rest in one go.${scanNote}</p>
     ${nextOpenBtn}
@@ -1207,6 +1232,61 @@ function findItHtml(line) {
     .map(([k, v]) => `<div>${k ? `<dt>${k}</dt>` : ''}<dd>${v}</dd></div>`)
     .join('')}</dl></section>`;
 }
+
+// ---------- VoiceOver captures ----------
+
+/** Where "Add as issue" puts a capture: the check last clicked in, or Other issues. */
+function capturedTarget() {
+  const li = savedTargetRow();
+  const c = li && doc.checks[li.dataset.ci];
+  return c ? `Add as issue adds it to <strong>${esc(c.ids)} ${esc(c.text)}</strong>.` : 'Add as issue adds it to Other issues. To add it to a check instead, click in that check first.';
+}
+
+function capturedHtml(s) {
+  if (!s.captured.length) return '<div id="capturedBox" hidden></div>';
+  return `<section class="captured-box" id="capturedBox" aria-labelledby="capturedTitle">
+    <h3 id="capturedTitle">Captured from VoiceOver <span class="count">${s.captured.length}</span></h3>
+    <p class="muted" id="capturedTarget">${capturedTarget()}</p>
+    <ul class="captured-list">${s.captured
+      .map((t, i) => `<li data-ci2="${i}"><q>${esc(t.replace(/^[“"]|[”"]$/g, '').replace(/[”"] on (\S+)$/, ' (on $1)'))}</q>
+        <span class="captured-actions"><button type="button" class="btn primary captured-add">Add as issue</button><button type="button" class="btn captured-dismiss">Dismiss</button></span></li>`)
+      .join('')}</ul>
+  </section>`;
+}
+
+function setCaptured(s, list) {
+  s.captured = list;
+  markDirty(s.heading);
+  s.capturedBlocks.forEach(markDirty);
+}
+
+main.addEventListener('click', e => {
+  const add = e.target.closest('.captured-add');
+  const dismiss = e.target.closest('.captured-dismiss');
+  if (!add && !dismiss) return;
+  const s = doc.screens[state.current];
+  const i = Number(e.target.closest('[data-ci2]').dataset.ci2);
+  const said = s.captured[i];
+  setCaptured(s, s.captured.filter((_, k) => k !== i));
+  $('#capturedBox').outerHTML = capturedHtml(s);
+  if (dismiss) {
+    refreshStatus();
+    ($('.captured-dismiss') ?? $('#screenTitle')).focus();
+    return;
+  }
+  const text = `VoiceOver says ${said}`;
+  const li = savedTargetRow();
+  if (li) {
+    addSavedIssue(doc.checks[li.dataset.ci], li, { text, severity: '' });
+  } else if (doc.other) {
+    doc.other.entries.push({ item: { platforms: [s.platform], screen: isAppWide(s.name) ? '' : s.name, wcag: '', text, severity: '' } });
+    markDirty(doc.other);
+    rerenderOther();
+    refreshStatus();
+    const inputs = main.querySelectorAll('.other-items .itext');
+    inputs[inputs.length - 1]?.focus();
+  }
+});
 
 // ---------- modals on a screen ----------
 
@@ -1348,6 +1428,7 @@ function renderScreen() {
       <label><input type="checkbox" id="blockedToggle"${s.blocked ? ' checked' : ''}> Blocked: can't reach or test this screen</label>
       <input type="text" id="blockedReason" value="${esc(s.blocked?.reason ?? '')}" placeholder="Why, e.g. needs a QR code from the clinic" aria-label="Why this screen is blocked"${s.blocked ? '' : ' hidden'}>
     </div>
+    ${capturedHtml(s)}
     ${modalsHtml(s)}
     ${s.added ? `<div class="added-box"><span class="muted">Added by a tester: it has the checks every scanned ${webOnly() ? 'page' : 'screen'} has.</span><button type="button" class="btn" id="removePage">Remove ${webOnly() ? 'page' : 'screen'}</button></div>` : ''}
     ${s.index?.notes.length ? `<ul class="flags">${s.index.notes.map(n => `<li class="flag ${flagClass(n.replace(/^⚑\s*/, ''))}">${renderInline(n)}</li>`).join('')}</ul>` : ''}
@@ -1442,7 +1523,10 @@ function nextRow(li, step = 1) {
 // Remembered so "Go to next to-do" continues from where you were, even after clicking the button.
 main.addEventListener('focusin', e => {
   const li = e.target.closest('.check');
-  if (li) state.lastRow = li;
+  if (!li) return;
+  state.lastRow = li;
+  const hint = $('#capturedTarget');
+  if (hint) hint.innerHTML = capturedTarget();
 });
 
 function rerenderOther() {
@@ -1783,6 +1867,7 @@ function scheduleSave() {
     return;
   }
   if (state.conflict) return;
+  state.unsaved = true;
   setStatus('Saving…');
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(writeToFile, 500);
@@ -1809,6 +1894,7 @@ async function writeToFile({ force = false } = {}) {
     lastWriteAt = Date.now();
     state.lastModified = (await state.handle.getFile()).lastModified;
     state.conflict = false;
+    state.unsaved = false;
     writeSession(true);
     setStatus(`Saved to file ${new Date().toLocaleTimeString()}`);
   } catch (err) {
@@ -1829,6 +1915,29 @@ $('#conflictReload').addEventListener('click', async () => {
   state.lastModified = f.lastModified;
   loadText(await f.text(), f.name, { source: 'disk' });
 });
+
+// Picks up changes made to the file outside this page, like a VoiceOver capture (bt-a11y sr capture),
+// while you're in another window, or as you come back. Never while edits here are waiting to be saved:
+// saving then shows the "file changed" dialog as before.
+async function reloadIfChanged() {
+  if (!doc || !state.handle || state.saving || state.conflict || state.unsaved) return;
+  let f;
+  try {
+    f = await state.handle.getFile();
+  } catch {
+    return;
+  }
+  if (f.lastModified === state.lastModified || state.unsaved) return;
+  state.lastModified = f.lastModified;
+  const before = doc.screens.reduce((n, s) => n + s.captured.length, 0);
+  loadText(await f.text(), f.name, { source: 'disk' });
+  const added = doc.screens.reduce((n, s) => n + s.captured.length, 0) - before;
+  setStatus(added > 0 ? `${added} new VoiceOver capture${added === 1 ? '' : 's'}` : 'Updated from the file');
+}
+setInterval(() => {
+  if (!document.hasFocus()) reloadIfChanged();
+}, 2000);
+window.addEventListener('focus', reloadIfChanged);
 
 /**
  * source: 'open' asks before discarding unsaved browser work, 'disk' takes the file as is,
