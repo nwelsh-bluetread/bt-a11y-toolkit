@@ -206,7 +206,9 @@
   .captured-box p { margin: 4px 0 6px; }
   .captured-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .captured-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
-  .captured-actions { display: flex; gap: 6px; }
+  .captured-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .captured-check { display: flex; gap: 6px; align-items: center; }
+  .captured-target { max-width: 28em; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--bg); color: inherit; font: inherit; }
   .modals-box { margin-top: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
   .modals-box h3 { margin: 0; font: 600 16px/1.2 var(--serif); }
   .modals-box h3 .count { font: 500 13px var(--sans, inherit); color: var(--muted); margin-left: 6px; }
@@ -327,7 +329,7 @@
       <li>Pick a screen on the left and work down its checks. If the audit covers more than one platform (for example iOS and Android), each screen has a tab per platform; the tab you pick stays selected as you move between screens. <strong>Setup</strong> says which device or browser settings to have ready.</li>
       <li>Mark each check <strong>Pass</strong>, <strong>Fail</strong>, or <strong>N/A</strong>. Click the active button again to clear it.</li>
       <li><strong>Saved issues</strong> (button at the top): save an issue you'll log on several screens, like a reused component and its description. Click in a check, open Saved issues, and click <strong>Add to check</strong>; or type the component in an issue's <em>Component</em> field and the description fills in. Saved issues are kept in this browser.</li>
-      <li><strong>Captured from VoiceOver</strong>: testing a website by hand with VoiceOver on? Run <code>npx bt-a11y sr capture --setup</code> once to get a keyboard shortcut that saves what VoiceOver just said under the page you're on. It shows up here (Chrome or Edge pick it up within a few seconds) to add as an issue or dismiss, so you don't have to turn VoiceOver off to take notes.</li>
+      <li><strong>Captured from VoiceOver</strong>: testing a website by hand with VoiceOver on? Run <code>npx bt-a11y sr capture --setup</code> once to get a keyboard shortcut that saves what VoiceOver just said under the page you're on. It shows up on that page (Chrome or Edge pick it up within a few seconds): pick the screen reader check it goes under and add it as an issue, or dismiss it. So you don't have to turn VoiceOver off to take notes.</li>
       <li><strong>Modals on this screen</strong>: dialogs and popups that open from the screen. Open each one, run the screen's checks on it too, and tick it. Add any you find; unticked modals count as left on the screen.</li>
       <li>Same problem on every screen (e.g. every page title is just the app name)? Fail the check on one, describe it, and tick <strong>Fails on every screen</strong> under the issue. Every other screen on that platform gets the same fail, and editing the issue updates them all. Blocked screens are left alone. Untick it to put the others back.</li>
       <li>Quicker: mark only the fails and N/As, then click <strong>Pass the rest of this screen</strong> at the bottom once you've tested everything. Checks the scan already failed aren't passed; confirm those yourself.</li>
@@ -1239,24 +1241,46 @@ function findItHtml(line) {
 
 // ---------- VoiceOver captures ----------
 
-/** Where "Add as issue" puts a capture: the check last clicked in, or Other issues. */
-function capturedTarget() {
+/** The checks a capture can go under: the screen's Screen reader group, or every check if it has none. */
+function captureChecks(s) {
+  const sr = s.groups.filter(g => /screen reader/i.test(g.title)).flatMap(g => g.checks);
+  return sr.length ? sr : s.groups.flatMap(g => g.checks);
+}
+
+/** Preselected check: the one last clicked in (if it's a choice), else the last one picked, else the first. */
+function defaultCaptureCheck(s) {
+  const options = captureChecks(s);
   const li = savedTargetRow();
-  const c = li && doc.checks[li.dataset.ci];
-  return c ? `Add as issue adds it to <strong>${esc(c.ids)} ${esc(c.text)}</strong>.` : 'Add as issue adds it to Other issues. To add it to a check instead, click in that check first.';
+  const clicked = li && options.find(c => String(c.index) === li.dataset.ci);
+  if (clicked) return String(clicked.index);
+  if (state.captureSlug === 'other') return 'other';
+  return String((options.find(c => c.slug === state.captureSlug) ?? options[0])?.index ?? 'other');
 }
 
 function capturedHtml(s) {
   if (!s.captured.length) return '<div id="capturedBox" hidden></div>';
+  const options = captureChecks(s);
+  const chosen = defaultCaptureCheck(s);
+  const select = i => `<label class="captured-check">Goes under
+    <select class="captured-target" aria-label="Check for capture ${i + 1}">
+      ${options.map(c => `<option value="${c.index}"${String(c.index) === chosen ? ' selected' : ''}>${esc(c.ids)} ${esc(c.text)}</option>`).join('')}
+      ${doc.other ? `<option value="other"${chosen === 'other' ? ' selected' : ''}>Other issues (no check fits)</option>` : ''}
+    </select></label>`;
   return `<section class="captured-box" id="capturedBox" aria-labelledby="capturedTitle">
     <h3 id="capturedTitle">Captured from VoiceOver <span class="count">${s.captured.length}</span></h3>
-    <p class="muted" id="capturedTarget">${capturedTarget()}</p>
+    <p class="muted">Pick the screen reader check each one goes under, then <strong>Add as issue</strong>: the check is marked Fail with what VoiceOver said as the issue, ready to describe.</p>
     <ul class="captured-list">${s.captured
       .map((t, i) => `<li data-ci2="${i}"><q>${esc(t.replace(/^[“"]|[”"]$/g, '').replace(/[”"] on (\S+)$/, ' (on $1)'))}</q>
-        <span class="captured-actions"><button type="button" class="btn primary captured-add">Add as issue</button><button type="button" class="btn captured-dismiss">Dismiss</button></span></li>`)
+        <span class="captured-actions">${select(i)}<button type="button" class="btn primary captured-add">Add as issue</button><button type="button" class="btn captured-dismiss">Dismiss</button></span></li>`)
       .join('')}</ul>
   </section>`;
 }
+
+// The check picked stays the default for the next capture, on this page and the next.
+main.addEventListener('change', e => {
+  if (!e.target.classList.contains('captured-target')) return;
+  state.captureSlug = e.target.value === 'other' ? 'other' : doc.checks[e.target.value].slug;
+});
 
 function setCaptured(s, list) {
   s.captured = list;
@@ -1269,7 +1293,9 @@ main.addEventListener('click', e => {
   const dismiss = e.target.closest('.captured-dismiss');
   if (!add && !dismiss) return;
   const s = doc.screens[state.current];
-  const i = Number(e.target.closest('[data-ci2]').dataset.ci2);
+  const row = e.target.closest('[data-ci2]');
+  const i = Number(row.dataset.ci2);
+  const target = row.querySelector('.captured-target')?.value ?? 'other';
   const said = s.captured[i];
   setCaptured(s, s.captured.filter((_, k) => k !== i));
   $('#capturedBox').outerHTML = capturedHtml(s);
@@ -1279,10 +1305,14 @@ main.addEventListener('click', e => {
     return;
   }
   const text = `VoiceOver says ${said}`;
-  const li = savedTargetRow();
-  if (li) {
-    addSavedIssue(doc.checks[li.dataset.ci], li, { text, severity: '' });
+  if (target !== 'other') {
+    const c = doc.checks[target];
+    state.captureSlug = c.slug;
+    const li = main.querySelector(`.check[data-ci="${c.index}"]`);
+    addSavedIssue(c, li, { text, severity: '' });
+    li.scrollIntoView({ block: 'center' });
   } else if (doc.other) {
+    state.captureSlug = 'other';
     doc.other.entries.push({ item: { platforms: [s.platform], screen: isAppWide(s.name) ? '' : s.name, wcag: '', text, severity: '' } });
     markDirty(doc.other);
     rerenderOther();
@@ -1529,8 +1559,10 @@ main.addEventListener('focusin', e => {
   const li = e.target.closest('.check');
   if (!li) return;
   state.lastRow = li;
-  const hint = $('#capturedTarget');
-  if (hint) hint.innerHTML = capturedTarget();
+  // A screen reader check clicked in becomes the preselected one for captures.
+  const s = doc.screens[state.current];
+  const c = doc.checks[li.dataset.ci];
+  if (captureChecks(s).includes(c)) main.querySelectorAll('.captured-target').forEach(sel => (sel.value = String(c.index)));
 });
 
 function rerenderOther() {
