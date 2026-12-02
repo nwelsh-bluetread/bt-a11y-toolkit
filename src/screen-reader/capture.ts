@@ -126,8 +126,9 @@ export function runCapture(argv: string[], cwd: string): void {
   const url = frontUrl();
   try {
     const { md, screen } = insertCapture(readFileSync(file, "utf8"), session.screens, phrase, url);
-    // Write then rename, so the checklist page never reads half a file.
-    const tmp = `${file}.capture-tmp`;
+    // Write then rename, so the checklist page never reads half a file. The temp name ends in .md
+    // like the checklist, so file watchers set to ignore .md files (e.g. Live Server) ignore it too.
+    const tmp = file.replace(/checklist\.md$/, ".checklist.capture-tmp.md");
     writeFileSync(tmp, md);
     renameSync(tmp, file);
     process.stdout.write(`Captured under ${screen ?? "App-wide"}: “${phrase}”\n`);

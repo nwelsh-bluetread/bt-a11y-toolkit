@@ -815,11 +815,12 @@ function answerDiff(a, b) {
 }
 // </core>
 
-// VS Code Live Server reloads the page whenever a file in the folder changes, including this
-// page's own writes to checklist.md: clicking Fail would reload and close the issue field.
+// VS Code Live Server reloads the page whenever a file in the folder changes: this page's own
+// saves, a VoiceOver capture (bt-a11y sr capture), the CLI rewriting checklist.md. A reload closes
+// what you were doing and loses the permission to save to the file until you open it again.
 // Live Server's injected script (which runs after this one) listens on a WebSocket ending in
-// "/ws" and reloads on a "reload" message; drop those that come right after a save of ours.
-// Other reloads (e.g. editing this HTML file) still go through.
+// "/ws" and reloads on a "reload" message. Once a checklist is open, drop those and read the
+// file again instead (reloadIfChanged); before that, reloads (e.g. editing this HTML) go through.
 let lastWriteAt = 0;
 const OWN_WRITE_MS = 3000;
 if (location.protocol.startsWith('http') && window.WebSocket) {
@@ -836,7 +837,10 @@ if (location.protocol.startsWith('http') && window.WebSocket) {
         set: fn => {
           handler = fn;
           onmessage.set.call(this, typeof fn !== 'function' ? fn : e => {
-            if (e.data === 'reload' && Date.now() - lastWriteAt < OWN_WRITE_MS) return;
+            if (e.data === 'reload' && (doc || Date.now() - lastWriteAt < OWN_WRITE_MS)) {
+              if (doc && !document.activeElement?.matches('input[type=text], textarea')) reloadIfChanged();
+              return;
+            }
             fn.call(this, e);
           });
         },
