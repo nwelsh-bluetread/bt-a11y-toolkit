@@ -187,6 +187,7 @@
   .findit .hop { font-weight: 500; }
   .findit .arrow { color: var(--muted); }
   .blocked-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 14px; }
+  .screen-notes textarea { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); color: inherit; font: inherit; font-size: 14px; resize: vertical; }
   .blocked-box input[type=text] { flex: 1 1 280px; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); }
   .measured { margin: 6px 0 0; font-size: 13px; color: var(--pass-ink); }
   .unreviewed { margin: 6px 0 0; font-size: 13px; color: var(--fail-ink); background: var(--fail-bg); border-radius: 6px; padding: 4px 8px; width: fit-content; }
@@ -313,6 +314,9 @@ const LOOSE_RE = /^\s{2,}[^-⚑>|<\s]/;
 const BLOCKED_RE = /\s*[-–—:]?\s*\bBLOCKED\b[\s:–—-]*(.*)$/i;
 const BLOCKED_LINE_RE = /^>\s*\*\*Blocked:?\*\*:?\s*(.*)$/i;
 const blockedLine = reason => `> **Blocked:**${reason.trim() ? ` ${reason.trim().replace(/\s+/g, ' ')}` : ''}`;
+// Free-form notes about the whole screen, as parseChecklist() in checklist-md.ts reads them: one "> **Note:**" line per line of text.
+const NOTE_LINE_RE = /^>\s*\*\*Note:?\*\*:?\s*(.*)$/i;
+const noteLines = note => note.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `> **Note:** ${l}`);
 const CRITERIA_RE = /^\d+\.\d+\.\d+(\s*,\s*\d+\.\d+\.\d+)*$/;
 
 const normalizeMark = m => (m === '' || m === undefined ? ' ' : m.toLowerCase());
@@ -491,6 +495,8 @@ function parseDoc(text) {
         screen.blocked = legacy ? { reason: legacy[1].trim() } : null;
         screen.heading = startBlock({ type: 'heading', screen, lines: [line], legacy: Boolean(legacy), dirty: false });
         screen.blockedBlock = null;
+        screen.note = '';
+        screen.noteBlocks = [];
         screens.push(screen);
         group = null;
         continue;
@@ -498,6 +504,13 @@ function parseDoc(text) {
         screen.blocked = { reason: [screen.blocked?.reason, m[1].trim()].filter(Boolean).join('; ') };
         screen.blockedBlock ??= startBlock({ type: 'blocked', screen, lines: [], dirty: false });
         screen.blockedBlock.lines.push(line);
+        continue;
+      } else if (screen && (m = line.match(NOTE_LINE_RE))) {
+        if (m[1].trim()) screen.note = [screen.note, m[1].trim()].filter(Boolean).join('\n');
+        // Note lines stay where they are until edited; then they're written together under the heading.
+        const last = blocks[blocks.length - 1];
+        if (!raw && last?.type === 'note' && last.screen === screen) last.lines.push(line);
+        else screen.noteBlocks.push(startBlock({ type: 'note', screen, lines: [line], dirty: false }));
         continue;
       } else if (!screen) {
         if ((m = line.match(/^> \*\*Setup:\*\*\s*(.+)$/))) setups.set(platform, m[1]);
@@ -561,8 +574,11 @@ function serialize(doc) {
       // Rewrites an old "Name - BLOCKED" heading to the name plus a Blocked line.
       out.push(b.legacy ? `### ${b.screen.name}` : b.lines[0]);
       if (b.screen.blocked && !b.screen.blockedBlock) out.push('', blockedLine(b.screen.blocked.reason));
+      if (b.screen.note.trim() && !b.screen.noteBlocks.length) out.push('', ...noteLines(b.screen.note));
     } else if (b.type === 'blocked') {
       if (b.screen.blocked) out.push(blockedLine(b.screen.blocked.reason));
+    } else if (b.type === 'note') {
+      if (b === b.screen.noteBlocks[0]) out.push(...noteLines(b.screen.note));
     } else if (b.type === 'other') {
       const lines = b.entries
         .map(e => (e.item ? (formatOther(e.item) ? `- [!] ${formatOther(e.item)}` : null) : e.raw))
@@ -598,6 +614,7 @@ function answerDiff(a, b) {
       m.set(`check|${c.screen.platform}|${c.screen.name}|${c.slug}`, [c.mark, c.unreviewed, ...c.issues.map(joinSeverity), ...c.notes].join('\n'));
     }
     for (const s of d.screens) if (s.blocked) m.set(`blocked|${s.platform}|${s.name}`, s.blocked.reason.trim());
+    for (const s of d.screens) if (s.note.trim()) m.set(`note|${s.platform}|${s.name}`, noteLines(s.note).join('\n'));
     for (const e of d.other?.entries ?? []) if (e.item && formatOther(e.item)) m.set(`other|${formatOther(e.item)}`, '');
     return m;
   };
@@ -1004,6 +1021,11 @@ function renderScreen() {
       <p class="muted">Additional problems that no specific check covers. Add the WCAG criterion if you know it. Saved under “Other findings” in checklist.md.</p>
       <div class="issues other-items">${otherItemsHtml()}</div>
     </section>` : ''}
+    <section class="group screen-notes" aria-labelledby="notesTitle">
+      <h3 id="notesTitle"><label for="screenNotes">Notes</label></h3>
+      <p class="muted" id="notesHint">Anything worth recording about this ${webOnly() ? 'page' : 'screen'} that isn't an issue, e.g. test data used or follow-ups. Saved as “Note:” lines under the ${webOnly() ? 'page' : 'screen'} in checklist.md.</p>
+      <textarea id="screenNotes" rows="3" aria-describedby="notesHint">${esc(s.note)}</textarea>
+    </section>
     <section class="group finish" id="finish" tabindex="-1" aria-label="Finish this screen">${finishHtml(s)}</section>
     </div>
     <nav class="pager" aria-label="Previous and next screen">
@@ -1210,6 +1232,13 @@ main.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'blockedReason') {
     setBlocked(doc.screens[state.current], { reason: t.value });
+    return;
+  }
+  if (t.id === 'screenNotes') {
+    const s = doc.screens[state.current];
+    s.note = t.value;
+    markDirty(s.heading);
+    s.noteBlocks.forEach(markDirty);
     return;
   }
   const field = t.dataset.field;

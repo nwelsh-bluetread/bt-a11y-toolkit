@@ -306,7 +306,7 @@ function render(data) {
   }
   const criteriaRows = [...criteria.values()].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || a.id.localeCompare(b.id, undefined, { numeric: true }));
   const criteriaTable = `
-    <section class="card wide">
+    <section class="card wide crit">
       <h3>Failing WCAG success criteria and where it fails</h3>
       <table><thead><tr><th scope="col">Criterion</th><th scope="col">Level</th><th scope="col">Worst severity</th><th scope="col" class="num">Findings</th><th scope="col">Fails on</th></tr></thead>
       <tbody>${criteriaRows.map((c) => `<tr><td><code>${esc(c.id)}</code>${c.inferred ? '*' : ''} ${esc(c.name)}</td><td>${esc(c.level)}</td><td>${badge(c.severity)}</td><td class="num">${c.n}</td>
@@ -453,7 +453,7 @@ function render(data) {
   ${quickWins}
 
   <section class="keep">
-  <h2>Recommended remediation path</h2>
+  <h2>Recommended initial remediation phases</h2>
   <div class="phases">${phases.map(phaseCard).join('')}</div>
   </section>
 
@@ -605,6 +605,8 @@ table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
 th { text-align: left; font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--ink); }
 td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 tr { break-inside: avoid; }
+/* A long "Fails on" list may continue on the next page rather than leave a gap. */
+.crit tr { break-inside: auto; }
 .num { text-align: right; }
 tr.total td { font-weight: 600; border-bottom: 0; }
 td.pages { font-family: var(--mono); font-size: 7.5pt; color: var(--muted); }

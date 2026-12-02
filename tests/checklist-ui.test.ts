@@ -215,6 +215,45 @@ describe("checklist GUI — blocked screens", () => {
   });
 });
 
+describe("checklist GUI — screen notes", () => {
+  type Screen = Doc["screens"][number] & { note: string; heading: { dirty: boolean }; noteBlocks: Array<{ dirty: boolean }> };
+  const setNote = (s: Screen, note: string) => {
+    s.note = note;
+    s.heading.dirty = true;
+    s.noteBlocks.forEach((b) => (b.dirty = true));
+  };
+  const inboxOf = (doc: Doc) => doc.screens.find((s) => s.platform === "ios" && s.name === "Inbox") as Screen;
+
+  it("writes Note lines the report reads, without counting them as issues", () => {
+    const doc = ui.parseDoc(md);
+    const inbox = inboxOf(doc);
+    setNote(inbox, "Used test account B\n\n  Retest after the March release ");
+    const out = ui.serialize(doc);
+    expect(out).toContain("### Inbox\n\n> **Note:** Used test account B\n> **Note:** Retest after the March release\n");
+    expect(parseChecklist(out).screenMarks).toEqual([{ target: "ios", screen: "Inbox", note: "Used test account B; Retest after the March release" }]);
+    expect(ui.screenStatus(inbox, doc)).toMatchObject({ failed: false });
+    expect(ui.answerDiff(ui.parseDoc(md), doc).changed).toBe(1);
+
+    const again = ui.parseDoc(out);
+    expect(ui.serialize(again)).toBe(out);
+    expect(inboxOf(again).note).toBe("Used test account B\nRetest after the March release");
+    setNote(inboxOf(again), "");
+    expect(parseChecklist(ui.serialize(again)).screenMarks).toEqual([]);
+  });
+
+  it("keeps scattered Note lines in place until edited, then writes them together", () => {
+    const withNotes = md.replace("### Inbox\n", "### Inbox\n\n> **Note:** first\n").replace(/(### Inbox\n[\s\S]*?\n)(#### )/, "$1> **Note:** second\n\n$2");
+    const doc = ui.parseDoc(withNotes);
+    expect(ui.serialize(doc)).toBe(withNotes);
+    const inbox = inboxOf(doc);
+    expect(inbox.note).toBe("first\nsecond");
+    setNote(inbox, "first\nsecond\nthird");
+    const out = ui.serialize(doc);
+    expect(out).toContain("> **Note:** first\n> **Note:** second\n> **Note:** third\n");
+    expect(out.match(/^> \*\*Note:\*\*/gm)).toHaveLength(3);
+  });
+});
+
 describe("checklist GUI — per-project storage", () => {
   it("stamps the installed copy with its audit folder so it doesn't reopen another project's checklist.md", async () => {
     const { mkdtempSync, readFileSync: read } = await import("node:fs");
