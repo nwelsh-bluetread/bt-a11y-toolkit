@@ -193,7 +193,8 @@ function render(data, part = 'summary', detailsFile = '') {
           <div><h3>${p.name}</h3><p class="question">${p.question}</p></div>
           <span class="status ${pass ? 'pass' : 'fail'}">${pass ? 'Pass' : 'Needs remediation'}</span>
         </header>
-        <p class="summary">${esc(summary)} ${pass ? '' : `${plural(list.length, 'issue')} found.`}</p>
+        ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
+        ${pass ? '' : `<p class="summary-n">${list.length} total issue${list.length === 1 ? '' : 's'} found</p>`}
         ${body}
       </section>`;
   };
@@ -624,7 +625,8 @@ tbody th[scope="row"] { text-align: left; font-weight: 500; }
 .status { font-size: 7.5pt; font-weight: 600; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
 .status.pass { background: var(--pass-bg); color: var(--pass-ink); }
 .status.fail { background: var(--fail-bg); color: var(--fail-ink); }
-.summary { margin-bottom: 10px; }
+.summary { margin-bottom: 4px; }
+.summary-n { margin-bottom: 10px; font-size: 8pt; font-weight: 600; color: var(--muted); }
 .issues, .checks, .phase ul { list-style: none; margin: 0; padding: 0; }
 .issues li { display: grid; grid-template-columns: 58px 1fr auto; gap: 8px; align-items: start; padding: 4px 0; font-size: 8.5pt; }
 .issues code { color: var(--muted); }

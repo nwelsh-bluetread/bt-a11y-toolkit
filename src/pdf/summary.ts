@@ -324,7 +324,7 @@ function principleSummaries(findings: SummaryFinding[]): Record<string, string> 
     // Name the WCAG criteria behind the worst findings, not the findings' own wording.
     // Findings with no criterion (they fall under Robust) have no name to show, so skip them.
     const names = list.map((f) => f.wcag[0]?.trim()).filter((id): id is string => !!id).map((id) => WCAG[id]?.name ?? id);
-    const top = [...new Set(names)].slice(0, 3);
+    const top = [...new Set(names)].slice(0, 1);
     if (top.length) out[key] = `Most serious: ${listText(top)}`;
   }
   return out;
