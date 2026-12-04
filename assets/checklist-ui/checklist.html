@@ -207,6 +207,8 @@
   .captured-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .captured-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
   .captured-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .captured-said { display: flex; flex-direction: column; gap: 2px; }
+  .captured-draft { font-size: 13px; color: var(--muted); }
   .captured-check { display: flex; gap: 6px; align-items: center; }
   .captured-target { max-width: 28em; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--bg); color: inherit; font: inherit; }
   .audit-notes { margin-top: 12px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
@@ -1289,21 +1291,40 @@ function defaultCaptureCheck(s) {
   return String((options.find(c => c.slug === state.captureSlug) ?? options[0])?.index ?? 'other');
 }
 
+// `sr capture` adds a drafted issue when the phrase shows what's wrong:
+// “switch” on https://… → 4.1.2 `sr-name-role-value`: Switch has no accessible name: …
+const CAPTURE_DRAFT_RE = /^(.*?) → (\d+(?:\.\d+)+) `([a-z0-9-]+)`: (.+)$/;
+function parseCapture(t) {
+  const m = t.match(CAPTURE_DRAFT_RE);
+  const said = m ? m[1] : t;
+  return { said, url: said.match(/[”"] on (\S+)$/)?.[1], ...(m ? { criterion: m[2], slug: m[3], draft: m[4] } : {}) };
+}
+
 function capturedHtml(s) {
   if (!s.captured.length) return '<div id="capturedBox" hidden></div>';
-  const options = captureChecks(s);
-  const chosen = defaultCaptureCheck(s);
-  const select = i => `<label class="captured-check">Goes under
+  const base = captureChecks(s);
+  const fallback = defaultCaptureCheck(s);
+  const select = (i, cap) => {
+    // The drafted check is preselected, added to the list if it isn't a screen reader check.
+    const suggested = cap.slug && s.groups.flatMap(g => g.checks).find(c => c.slug === cap.slug);
+    const options = suggested && !base.includes(suggested) ? [suggested, ...base] : base;
+    const chosen = suggested ? String(suggested.index) : fallback;
+    return `<label class="captured-check">Goes under
     <select class="captured-target" aria-label="Check for capture ${i + 1}">
       ${options.map(c => `<option value="${c.index}"${String(c.index) === chosen ? ' selected' : ''}>${esc(c.ids)} ${esc(c.text)}</option>`).join('')}
       ${doc.other ? `<option value="other"${chosen === 'other' ? ' selected' : ''}>Other issues (no check fits)</option>` : ''}
     </select></label>`;
+  };
   return `<section class="captured-box" id="capturedBox" aria-labelledby="capturedTitle">
     <h3 id="capturedTitle">Captured from VoiceOver <span class="count">${s.captured.length}</span></h3>
-    <p class="muted">Pick the screen reader check each one goes under, then <strong>Add as issue</strong>: the check is marked Fail with what VoiceOver said as the issue, ready to describe.</p>
+    <p class="muted">Pick the screen reader check each one goes under, then <strong>Add as issue</strong>: the check is marked Fail with the suggested issue (or what VoiceOver said), ready to edit.</p>
     <ul class="captured-list">${s.captured
-      .map((t, i) => `<li data-ci2="${i}"><q>${esc(t.replace(/^[“"]|[”"]$/g, '').replace(/[”"] on (\S+)$/, ' (on $1)'))}</q>
-        <span class="captured-actions">${select(i)}<button type="button" class="btn primary captured-add">Add as issue</button><button type="button" class="btn captured-dismiss">Dismiss</button></span></li>`)
+      .map((t, i) => {
+        const cap = parseCapture(t);
+        return `<li data-ci2="${i}"><span class="captured-said"><q>${esc(cap.said.replace(/^[“"]|[”"]$/g, '').replace(/[”"] on (\S+)$/, ' (on $1)'))}</q>
+          ${cap.draft ? `<span class="captured-draft">Suggested (${esc(cap.criterion)}): ${esc(cap.draft)}</span>` : ''}</span>
+        <span class="captured-actions">${select(i, cap)}<button type="button" class="btn primary captured-add">Add as issue</button><button type="button" class="btn captured-dismiss">Dismiss</button></span></li>`;
+      })
       .join('')}</ul>
   </section>`;
 }
@@ -1336,7 +1357,8 @@ main.addEventListener('click', e => {
     ($('.captured-dismiss') ?? $('#screenTitle')).focus();
     return;
   }
-  const text = `VoiceOver says ${said}`;
+  const cap = parseCapture(said);
+  const text = cap.draft ? `${cap.draft}${cap.url ? ` (on ${cap.url})` : ''}` : `VoiceOver says ${cap.said}`;
   if (target !== 'other') {
     const c = doc.checks[target];
     state.captureSlug = c.slug;

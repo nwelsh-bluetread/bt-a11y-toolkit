@@ -32,6 +32,15 @@ describe("bt-a11y sr capture", () => {
     expect(insertCapture(md, screens, "Close, button").md).toContain("> **Captured:** “Close, button”");
   });
 
+  it("adds a drafted issue when the phrase shows what's wrong, and keeps it on regenerate", () => {
+    const out = insertCapture(md, screens, "switch", "https://app.test/app/scheduler");
+    const line = "> **Captured:** “switch” → 4.1.2 `sr-name-role-value`: Switch has no accessible name: VoiceOver says only “switch”, so users can't tell what it does.";
+    expect(out.md).toContain(line);
+    const parsed = parseChecklist(out.md);
+    const again = renderChecklist({ projectName: "Demo", targetLevel: "AA", groups: planChecklist(screens, ["web"], "AA"), runs: [], previous: parsed });
+    expect(again).toContain(line);
+  });
+
   it("refuses a checklist without a Website part", () => {
     const mobile = renderChecklist({ projectName: "Demo", targetLevel: "AA", groups: planChecklist([{ name: "Login", kind: "mobile" }], ["ios"], "AA"), runs: [] });
     expect(() => insertCapture(mobile, [], "x", "https://a.test")).toThrow(/Website/);

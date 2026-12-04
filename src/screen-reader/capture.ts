@@ -1,7 +1,8 @@
 /**
  * `bt-a11y sr capture`: while testing a website by hand with VoiceOver, a keyboard shortcut
  * saves what VoiceOver just said under the page you're on in checklist.md, as a
- * "> **Captured:** …" line. The checklist page shows it on that page, to turn into an issue.
+ * "> **Captured:** …" line, with a drafted issue when the phrase shows what's wrong
+ * (see phrase.ts). The checklist page shows it on that page, to turn into an issue.
  *
  *   sr capture          capture once (what the shortcut runs)
  *   sr capture --setup  write the shortcut's AppleScript and explain how to bind a key to it
@@ -14,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import type { ScreenInfo } from "../code-scan/screens.js";
 import { checklistPath, loadSession, SESSION_DIR } from "../wizard/session.js";
+import { draftFromPhrase, draftSuffix } from "./phrase.js";
 
 export const CAPTURED_PREFIX = "> **Captured:**";
 
@@ -36,7 +38,8 @@ const samePage = (a: string, b: string) => {
 export function insertCapture(md: string, screens: ScreenInfo[], phrase: string, url?: string): { md: string; screen?: string } {
   const screen = url ? screens.find((s) => s.kind === "web" && s.url && samePage(s.url, url)) : undefined;
   const quote = `“${phrase.replace(/\s+/g, " ").trim()}”`;
-  const line = `${CAPTURED_PREFIX} ${quote}${!screen && url ? ` on ${url}` : ""}`;
+  // A drafted issue when the phrase shows what's wrong ("switch" alone: no name), for the checklist page to offer.
+  const line = `${CAPTURED_PREFIX} ${quote}${!screen && url ? ` on ${url}` : ""}${draftSuffix(draftFromPhrase(phrase))}`;
   const lines = md.split("\n");
   const part = lines.findIndex((l) => /^# Website\b/.test(l));
   if (part < 0) throw new Error("checklist.md has no Website part: capturing works for websites tested in a Mac browser.");
@@ -131,7 +134,8 @@ export function runCapture(argv: string[], cwd: string): void {
     const tmp = file.replace(/checklist\.md$/, ".checklist.capture-tmp.md");
     writeFileSync(tmp, md);
     renameSync(tmp, file);
-    process.stdout.write(`Captured under ${screen ?? "App-wide"}: “${phrase}”\n`);
+    const draft = draftFromPhrase(phrase);
+    process.stdout.write(`Captured under ${screen ?? "App-wide"}: “${phrase}”${draft ? `\n  Suggested (${draft.criterion}): ${draft.text}` : ""}\n`);
     speak(`Captured${screen ? "" : " under App-wide"}`);
   } catch (err) {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);

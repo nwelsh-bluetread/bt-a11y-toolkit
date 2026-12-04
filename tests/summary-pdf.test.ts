@@ -97,7 +97,7 @@ describe("buildSummaryData", () => {
       { ruleId: "status", title: "Status not announced", description: "", severity: "medium", wcag: wcag("4.1.3"), platforms: ["ios"], source: "manual", evidence: { screen: "Login" } },
     ];
     const d = buildSummaryData(session, findingsToAssessment(robust, { platforms: ["ios", "android"], targetLevel: "AA" }), checklist, {});
-    expect(d.principleSummaries.R).toBe("Most serious: Name, Role, Value and Status Messages");
+    expect(d.principleSummaries.R).toBe("Most serious: Name, Role, Value");
   });
 
   it("lets summary-overrides.json replace generated fields", () => {

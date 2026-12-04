@@ -19,9 +19,9 @@ const FORM_ROLES = new Set(["textbox", "searchbox", "combobox", "listbox", "spin
 const STATEFUL_ROLES = new Set(["checkbox", "radio", "switch", "menuitemcheckbox", "menuitemradio"]);
 const STATE_WORDS = /\b(checked|unchecked|not checked|selected|not selected|on|off|mixed|pressed)\b/i;
 const EXPANDED_WORDS = /\b(expanded|collapsed)\b/i;
-const GENERIC_LINK = /^(click here|here|read more|more|learn more|see more|details|more info|link|this|go|continue)$/i;
-const IMAGE_FILE = /\b[\w-]+\.(png|jpe?g|gif|svg|webp|avif)\b/i;
-const UNLABELED_IMAGE = /\bunlabell?ed (image|graphic)\b/i;
+export const GENERIC_LINK = /^(click here|here|read more|more|learn more|see more|details|more info|link|this|go|continue)$/i;
+export const IMAGE_FILE = /\b[\w-]+\.(png|jpe?g|gif|svg|webp|avif)\b/i;
+export const UNLABELED_IMAGE = /\bunlabell?ed (image|graphic)\b/i;
 /** Steps after which content usually changes, so a missing announcement is a status-message problem. */
 const DYNAMIC_STEPS = new Set(["activate", "press", "type", "wait", "goto"]);
 
