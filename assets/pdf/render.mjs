@@ -527,14 +527,12 @@ function render(data, part = 'summary', detailsFile = '') {
     </section>
   </div>
 
-  <div class="page-break"></div>
   <h2>Results by principle</h2>
   <div class="grid">${PRINCIPLES.map(principleCard).join('')}</div>
   ${inferredUsed ? '<p class="fine">* Criterion not mapped by the source tool; assigned by the reviewer.</p>' : ''}
   ${severityCard}
   ${platformSection}
 
-  <div class="page-break"></div>
   <h2>Detailed results</h2>
   <div class="grid">${levelPassing}${scoreTable}</div>
   ${uniqueCard}
@@ -552,7 +550,6 @@ function render(data, part = 'summary', detailsFile = '') {
 
   ${findingsNote}
 
-  <div class="page-break"></div>
   <h2>WCAG 2.2 Level ${level} reference</h2>
   <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this audit found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? '<strong>Pass</strong>: tested on every platform with no failures. <strong>N/A</strong>: the app has none of that content (ex: no audio or video). <strong>Web only</strong>: applies to websites, not native apps. <strong>Not yet verified</strong>: testing isn\'t finished. A pass reflects this audit\'s testing; it isn\'t a guarantee of conformance.' : "A blank result means nothing surfaced in this audit's testing; it isn't a guarantee of conformance."}</p>
   ${reference()}
@@ -675,7 +672,8 @@ tbody th[scope="row"] { text-align: left; font-weight: 500; }
 .result-platform-na { color: var(--ink); border: 1px dashed var(--muted); }
 .result-not-verified { color: var(--muted); font-weight: 400; padding-left: 0; }
 .ref .ref-n { white-space: normal; }
-.keep { break-inside: avoid; }
+/* .card.keep outranks .card.wide's break-inside: auto, so a wide card marked keep never splits. */
+.keep, .card.keep { break-inside: avoid; }
 h2 { break-after: avoid; }
 .takeaway { margin-top: 12px; padding: 10px 16px; border-left: 4px solid var(--critical); background: var(--fail-bg); border-radius: 0 8px 8px 0; font-family: var(--serif); font-size: 12pt; line-height: 1.35; }
 .takeaway .eyebrow { display: block; font-family: var(--sans); color: var(--fail-ink); }
