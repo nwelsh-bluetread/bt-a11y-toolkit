@@ -875,7 +875,7 @@ async function buildPdf(dataPath: string, pdfPath: string): Promise<boolean> {
     process.stderr.write(`  Couldn't build the PDF: ${err instanceof Error ? err.message : String(err)}\n`);
     return false;
   }
-  // The renderer also writes a companion details PDF (failing criteria, blocked pages) when there are any.
+  // The renderer also writes a companion details PDF (failing criteria, blocked pages, all findings) when there are any.
   const companion = detailsPdfPath(pdfPath);
   for (const pdf of existsSync(companion) ? [pdfPath, companion] : [pdfPath]) {
     process.stdout.write(`  ${pdf}\n`);

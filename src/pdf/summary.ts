@@ -322,8 +322,10 @@ function principleSummaries(findings: SummaryFinding[]): Record<string, string> 
     const list = findings.filter((f) => PRINCIPLE_OF(f.wcag) === key).sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
     if (list.length === 0) continue;
     // Name the WCAG criteria behind the worst findings, not the findings' own wording.
-    const top = [...new Set(list.map((f) => WCAG[f.wcag[0]!]?.name ?? f.wcag[0]!))].slice(0, 3);
-    out[key] = `Most serious: ${listText(top)}`;
+    // Findings with no criterion (they fall under Robust) have no name to show, so skip them.
+    const names = list.map((f) => f.wcag[0]?.trim()).filter((id): id is string => !!id).map((id) => WCAG[id]?.name ?? id);
+    const top = [...new Set(names)].slice(0, 3);
+    if (top.length) out[key] = `Most serious: ${listText(top)}`;
   }
   return out;
 }
@@ -340,7 +342,7 @@ export function loadSummaryOverrides(dir: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
 }
 
-/** The companion PDF the renderer writes beside the summary: the failing WCAG criteria and blocked-page tables. */
+/** The companion PDF the renderer writes beside the summary: the failing WCAG criteria, blocked pages and all findings. */
 export function detailsPdfPath(pdfPath: string): string {
   return pdfPath.replace(/\.pdf$/i, "") + "-details.pdf";
 }

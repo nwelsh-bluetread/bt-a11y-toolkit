@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Render an accessibility audit JSON file into an executive-summary PDF.
 // Usage: node render.mjs <report.json> [out.pdf] [--html]
-// Also writes <out>-details.pdf: the failing WCAG criteria and blocked-page tables, kept out of the summary.
+// Also writes <out>-details.pdf: the failing WCAG criteria, blocked pages and all findings, kept out of the summary.
 // Zero dependencies: builds HTML, then prints it with headless Chrome/Chromium.
 //
 // Vendored from the a11y-report-pdf Claude skill so `bt-a11y report` can build the
@@ -138,12 +138,13 @@ function groupFindings(findings) {
 // A group of issues logged in one component reads "'Button' component (2 logs)".
 const groupLabel = (g) => (g.component ? `'${g.component}' component (${plural(g.count, 'log')})` : g.short ?? g.title);
 
+const listText = (items) => (items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`);
 const countBy = (list) => Object.fromEntries(SEVERITIES.map((s) => [s.key, list.filter((f) => f.severity === s.key).length]));
 
 // ---------- HTML ----------
 
-// The failing-criteria and blocked-page tables can run dozens of pages, so they print
-// as a companion PDF beside the summary: <out>-details.pdf.
+// The failing criteria, blocked pages and all findings can run dozens of pages, so they
+// print as a companion PDF beside the summary: <out>-details.pdf.
 const detailsPdfPath = (pdfPath) => pdfPath.replace(/\.pdf$/i, '') + '-details.pdf';
 
 /** part: 'summary' (the executive summary) or 'details' (the companion PDF). */
@@ -184,7 +185,7 @@ function render(data, part = 'summary', detailsFile = '') {
       : `<ul class="issues">${groups.slice(0, 4).map((g) => `
           <li>${badge(g.severity)}<span class="issue-title">${esc(groupLabel(g))}${g.count > 1 && !g.component ? ` <span class="muted">(×${g.count})</span>` : ''}</span>
           <code>${esc(g.wcag[0]?.id ?? '')}${g.wcagInferred ? '*' : ''}</code></li>`).join('')}</ul>
-          ${groups.length > 4 ? `<p class="more">+ ${plural(groups.length - 4, 'more issue type')} in the detailed findings</p>` : ''}`;
+          ${groups.length > 4 ? `<p class="more">+ ${plural(groups.length - 4, 'more issue type')} in All findings (details PDF)</p>` : ''}`;
     return `
       <section class="card principle">
         <header>
@@ -211,20 +212,44 @@ function render(data, part = 'summary', detailsFile = '') {
       <span class="bar-desc">${desc}</span></div>`;
   }).join('');
 
-  // Each phase lists at most PHASE_MAX items; the rest are counted in a note,
-  // since every finding is listed in full under Findings.
+  // Unique issues: findings with the same description, component and criteria count once
+  // (ex: one missing label reported on 40 pages): one fix to the shared code clears every log.
+  // Each keeps its worst severity and how many findings it covers.
+  const unique = new Map();
+  for (const f of findings) {
+    const key = JSON.stringify([f.description ?? f.title ?? '', f.component ?? '', f.wcag.map((w) => w.id).sort()]);
+    const u = unique.get(key) ?? { ...f, logs: 0 };
+    u.logs++;
+    if (SEV_RANK[f.severity] < SEV_RANK[u.severity]) u.severity = f.severity;
+    unique.set(key, u);
+  }
+  const uniqueIssues = [...unique.values()];
+  const uniqueBySev = countBy(uniqueIssues);
+  const fixLabel = (u) => {
+    const name = u.short ?? u.title;
+    const label = u.component && !name.toLowerCase().includes(u.component.toLowerCase()) ? `${u.component}: ${name}` : name;
+    return u.logs > 1 ? `${label} (${plural(u.logs, 'log')})` : label;
+  };
+
+  // Phases list one fix per unique issue, in its worst severity's phase, biggest payoff first.
+  // Each lists at most PHASE_MAX; the rest are counted in a note, since every finding is in All findings.
   const PHASE_MAX = 5;
+  const phaseOf = (sevs, title) => {
+    const fixes = uniqueIssues.filter((u) => sevs.includes(u.severity)).sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || b.logs - a.logs);
+    return { title, items: fixes.map(fixLabel), logs: fixes.reduce((n, u) => n + u.logs, 0) };
+  };
   const phases = (data.phases ?? [
-    { title: 'Remove blockers', items: groupFindings(findings.filter((f) => f.severity === 'critical')).map(groupLabel) },
-    { title: 'Fix high-impact barriers', items: groupFindings(findings.filter((f) => f.severity === 'high')).map(groupLabel) },
-    { title: 'Polish and harden', items: groupFindings(findings.filter((f) => ['medium', 'low'].includes(f.severity))).map(groupLabel) },
+    phaseOf(['critical'], 'Remove blockers'),
+    phaseOf(['high'], 'Fix high-impact barriers'),
+    phaseOf(['medium', 'low'], 'Polish and harden'),
   ]).filter((p) => p.items.length);
   const phaseCard = (p, i) => `
     <section class="card phase">
       <p class="eyebrow mono">Phase ${i + 1}${p.duration ? ` · ${esc(p.duration)}` : ''}</p>
       <h3>${esc(p.title)}</h3>
+      ${p.logs ? `<p class="phase-n">${plural(p.items.length, 'fix').replace('fixs', 'fixes')} · clears ${plural(p.logs, 'finding')}</p>` : ''}
       <ul>${p.items.slice(0, PHASE_MAX).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-      ${p.items.length > PHASE_MAX ? `<p class="more">+ ${p.items.length - PHASE_MAX} more in the detailed findings</p>` : ''}
+      ${p.items.length > PHASE_MAX ? `<p class="more">+ ${p.items.length - PHASE_MAX} more in All findings (details PDF)</p>` : ''}
     </section>`;
 
   const topGroups = groupFindings(findings).slice(0, data.topPriorityCount ?? 5);
@@ -289,19 +314,10 @@ function render(data, part = 'summary', detailsFile = '') {
       <p class="fine">This score starts at 100 and subtracts the weighted deductions for each severity level.</p>
     </div>` : '';
 
-  // Unique issues: findings with the same description, component and criteria count once
-  // (ex: one missing label reported on 40 pages). Each keeps its worst severity.
-  const unique = new Map();
-  for (const f of findings) {
-    const key = JSON.stringify([f.description ?? f.title ?? '', f.component ?? '', f.wcag.map((w) => w.id).sort()]);
-    const u = unique.get(key);
-    if (!u || SEV_RANK[f.severity] < SEV_RANK[u]) unique.set(key, f.severity);
-  }
-  const uniqueBySev = countBy([...unique.values()].map((severity) => ({ severity })));
   const uniqueCard = total ? `
     <div class="card wide keep">
       <h3>Unique issues</h3>
-      <p class="fine">${total} findings come down to <strong>${unique.size} unique issue${unique.size === 1 ? '' : 's'}</strong>. A finding counts once when another has the same description, component and WCAG criteria (ex: the same problem reported on many ${noun}s). Each unique issue is counted at its worst severity.</p>
+      <p class="fine">${total} findings come down to <strong>${unique.size} unique issue${unique.size === 1 ? '' : 's'}</strong>. A finding counts once when another has the same description, component and WCAG criteria (ex: the same problem reported on many ${noun}s), since one fix to the shared code clears them all. Each unique issue is counted at its worst severity. The remediation phases list one fix per unique issue.</p>
       <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Unique issues</th></tr></thead>
       <tbody>${SEVERITIES.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${totals[s.key]}</td><td class="num">${uniqueBySev[s.key]}</td></tr>`).join('')}
       <tr class="total"><td>Total</td><td class="num">${total}</td><td class="num">${unique.size}</td></tr></tbody></table>
@@ -352,7 +368,7 @@ function render(data, part = 'summary', detailsFile = '') {
       <section class="card">
         <h3>Only on ${esc(o.platform)}</h3>
         ${o.issues.length ? `<ul class="issues">${o.issues.map((i) => `<li>${badge(i.severity)}<span class="issue-title">${esc(i.title)} <span class="muted">(${plural(i.screens, noun)})</span></span></li>`).join('')}</ul>
-        ${o.more ? `<p class="more">+ ${plural(o.more, 'more issue type')} in the detailed findings</p>` : ''}` : '<p class="muted">Nothing found only on this platform.</p>'}
+        ${o.more ? `<p class="more">+ ${plural(o.more, 'more issue type')} in All findings (details PDF)</p>` : ''}` : '<p class="muted">Nothing found only on this platform.</p>'}
       </section>`).join('')}
     </div>
     ${pc.differ.length ? `
@@ -412,6 +428,7 @@ function render(data, part = 'summary', detailsFile = '') {
         </dl>
       </article>`).join('')}`).join('');
 
+  const findingsIntro = `<p class="fine">Issues reported on several ${noun}s by the same rule are merged into one entry.${inferredUsed ? ' * marks a criterion assigned by the reviewer.' : ''}</p>`;
   const h2 = (html) => html.replace(/<h3>(.*?)<\/h3>/, '<h2>$1</h2>');
   if (part === 'details') return `<!doctype html>
 <html lang="en">
@@ -428,13 +445,16 @@ function render(data, part = 'summary', detailsFile = '') {
     <div>
       <p class="eyebrow">Accessibility audit · Details</p>
       <h1>${esc(appName)}</h1>
-      <p class="lede">${[criteriaRows.length && `Every WCAG 2.2 success criterion with at least one finding, worst first, and the ${noun}s where it fails`, blocked.length && `the ${noun}s testers couldn't test`].filter(Boolean).join(', plus ').replace(/^t/, 'T')}. A companion to the executive summary, which has the scores, priorities and remediation plan.</p>
+      <p class="lede">The full detail behind the executive summary: ${listText([criteriaRows.length && `the failing WCAG 2.2 criteria and the ${noun}s where each fails`, blocked.length && `the ${noun}s testers couldn't test`, total && 'every finding'].filter(Boolean))}. The summary has the scores, priorities and remediation plan.</p>
     </div>
     <dl class="meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
   </header>
   ${criteriaRows.length ? h2(criteriaTable) : ''}
   ${criteriaRows.length && inferredUsed ? '<p class="fine">* Criterion not mapped by the source tool; assigned by the reviewer.</p>' : ''}
   ${h2(blockedTable)}
+  ${total ? `<h2>All findings</h2>
+  ${findingsIntro}
+  ${detail}` : ''}
 </main>
 </body>
 </html>`;
@@ -444,6 +464,11 @@ function render(data, part = 'summary', detailsFile = '') {
     <section class="card wide">
       <h3>Failing WCAG success criteria and where it fails</h3>
       <p>${criteriaRows.length} WCAG ${criteriaRows.length === 1 ? 'criterion fails' : 'criteria fail'}. The full list, with every ${noun} where each one fails, is in the companion PDF${inDetails}.</p>
+    </section>` : '';
+  const findingsNote = total ? `
+    <section class="card wide">
+      <h3>All findings</h3>
+      <p>Every finding, grouped by principle, with the ${noun}s, elements, issue and fix for each (${plural(total, 'finding')}${groupFindings(findings).length < total ? `, merged into ${plural(groupFindings(findings).length, 'entry')}`.replace('entrys', 'entries') : ''}), is in the companion PDF${inDetails}.</p>
     </section>` : '';
   const blockedNote = blocked.length ? `
     <section class="card wide">
@@ -506,13 +531,13 @@ function render(data, part = 'summary', detailsFile = '') {
   <h2>Results by principle</h2>
   <div class="grid">${PRINCIPLES.map(principleCard).join('')}</div>
   ${inferredUsed ? '<p class="fine">* Criterion not mapped by the source tool; assigned by the reviewer.</p>' : ''}
+  ${severityCard}
   ${platformSection}
 
   <div class="page-break"></div>
   <h2>Detailed results</h2>
   <div class="grid">${levelPassing}${scoreTable}</div>
   ${uniqueCard}
-  ${severityCard}
   ${levelTable}
   ${criteriaNote}
   ${sharedTable}
@@ -525,9 +550,7 @@ function render(data, part = 'summary', detailsFile = '') {
   <div class="phases">${phases.map(phaseCard).join('')}</div>
   </section>
 
-  <h2>Findings</h2>
-  <p class="fine">Issues reported on several ${noun}s by the same rule are merged into one entry.${inferredUsed ? ' * marks a criterion assigned by the reviewer.' : ''}</p>
-  ${detail}
+  ${findingsNote}
 
   <div class="page-break"></div>
   <h2>WCAG 2.2 Level ${level} reference</h2>
@@ -633,6 +656,7 @@ tbody th[scope="row"] { text-align: left; font-weight: 500; }
 
 .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .phase h3 { font-size: 11.5pt; margin-bottom: 8px; }
+.phase-n { font-size: 8pt; color: var(--muted); margin: -4px 0 6px; }
 .phase li { font-size: 8pt; padding: 3px 0 3px 12px; position: relative; border-top: 1px solid var(--line); }
 .phase li::before { content: '–'; position: absolute; left: 0; color: var(--muted); }
 
@@ -716,7 +740,7 @@ if (!input) { console.error('Usage: node render.mjs <report.json> [out.pdf] [--h
 const out = resolve(args.filter((a) => !a.startsWith('--'))[1] ?? input.replace(/\.json$/i, '') + '.pdf');
 const data = JSON.parse(readFileSync(input, 'utf8'));
 const detailsOut = detailsPdfPath(out);
-const hasDetails = data.findings.some((f) => normalize(f).wcag.length) || (data.blockedScreens ?? []).length > 0;
+const hasDetails = data.findings.length > 0 || (data.blockedScreens ?? []).length > 0;
 const chrome = findChrome();
 const here = fileURLToPath(new URL('.', import.meta.url));
 const python = [process.env.PDFUA_PYTHON, join(here, '../.venv/bin/python'), join(homedir(), '.claude/skills/a11y-report-pdf/.venv/bin/python'), 'python3'].find((p) => {

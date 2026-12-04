@@ -90,6 +90,16 @@ describe("buildSummaryData", () => {
     expect(manual.group).toBe("manual:accessible-auth|Password field blocks paste");
   });
 
+  it("leaves findings with no WCAG criterion out of the most-serious list", () => {
+    const robust: Finding[] = [
+      { ruleId: "no-criterion", title: "Unmapped problem", description: "", severity: "critical", wcag: [], platforms: ["ios"], source: "manual", evidence: { screen: "Login" } },
+      { ruleId: "name-role", title: "Button has no name", description: "", severity: "high", wcag: wcag("4.1.2"), platforms: ["ios"], source: "manual", evidence: { screen: "Login" } },
+      { ruleId: "status", title: "Status not announced", description: "", severity: "medium", wcag: wcag("4.1.3"), platforms: ["ios"], source: "manual", evidence: { screen: "Login" } },
+    ];
+    const d = buildSummaryData(session, findingsToAssessment(robust, { platforms: ["ios", "android"], targetLevel: "AA" }), checklist, {});
+    expect(d.principleSummaries.R).toBe("Most serious: Name, Role, Value and Status Messages");
+  });
+
   it("lets summary-overrides.json replace generated fields", () => {
     const custom = buildSummaryData(session, assessment, checklist, { keyTakeaway: "Hand-written.", preparedBy: "BlueTread A11y" });
     expect(custom.keyTakeaway).toBe("Hand-written.");
