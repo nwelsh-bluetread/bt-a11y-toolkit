@@ -22,7 +22,7 @@
  *                             [--jira --min-severity high]
  */
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { runAudit } from "./audit.js";
 import { formatConsole, formatJson, formatMarkdown } from "./report.js";
@@ -860,7 +860,7 @@ async function runReportCommand(args: ParsedArgs): Promise<void> {
 
 /** Render a summary JSON to a PDF/UA-1 PDF, reporting progress. Resolves to whether the PDF was written. */
 async function buildPdf(dataPath: string, pdfPath: string): Promise<boolean> {
-  const { renderSummaryPdf } = await import("./pdf/summary.js");
+  const { detailsPdfPath, renderSummaryPdf } = await import("./pdf/summary.js");
   const { ensurePdfUaPython, verifyPdfUa } = await import("./pdf/pdfua.js");
   process.stdout.write("\nBuilding the summary PDF…\n");
   let python: string | undefined;
@@ -875,13 +875,17 @@ async function buildPdf(dataPath: string, pdfPath: string): Promise<boolean> {
     process.stderr.write(`  Couldn't build the PDF: ${err instanceof Error ? err.message : String(err)}\n`);
     return false;
   }
-  process.stdout.write(`  ${pdfPath}\n`);
-  const check = await verifyPdfUa(pdfPath);
-  if (check.status === "pass") process.stdout.write("  ✓ PDF/UA-1: PASS (veraPDF)\n");
-  else if (check.status === "fail") {
-    process.stderr.write(`  ✗ PDF/UA-1: FAIL — ${check.failedRules} rule(s) failed (${check.details}). Run: verapdf --flavour ua1 "${pdfPath}"\n`);
-    process.exitCode = 1;
-  } else if (python) process.stdout.write("  PDF/UA-1 fix-up applied. Install veraPDF to verify it automatically: brew install verapdf\n");
+  // The renderer also writes a companion details PDF (failing criteria, blocked pages) when there are any.
+  const companion = detailsPdfPath(pdfPath);
+  for (const pdf of existsSync(companion) ? [pdfPath, companion] : [pdfPath]) {
+    process.stdout.write(`  ${pdf}\n`);
+    const check = await verifyPdfUa(pdf);
+    if (check.status === "pass") process.stdout.write("  ✓ PDF/UA-1: PASS (veraPDF)\n");
+    else if (check.status === "fail") {
+      process.stderr.write(`  ✗ PDF/UA-1: FAIL — ${check.failedRules} rule(s) failed (${check.details}). Run: verapdf --flavour ua1 "${pdf}"\n`);
+      process.exitCode = 1;
+    } else if (python) process.stdout.write("  PDF/UA-1 fix-up applied. Install veraPDF to verify it automatically: brew install verapdf\n");
+  }
   return true;
 }
 

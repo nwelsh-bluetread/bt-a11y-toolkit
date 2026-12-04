@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Render an accessibility audit JSON file into an executive-summary PDF.
 // Usage: node render.mjs <report.json> [out.pdf] [--html]
+// Also writes <out>-details.pdf: the failing WCAG criteria and blocked-page tables, kept out of the summary.
 // Zero dependencies: builds HTML, then prints it with headless Chrome/Chromium.
 //
 // Vendored from the a11y-report-pdf Claude skill so `bt-a11y report` can build the
@@ -10,7 +11,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { resolve, join } from 'node:path';
+import { resolve, join, basename } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 
@@ -141,7 +142,12 @@ const countBy = (list) => Object.fromEntries(SEVERITIES.map((s) => [s.key, list.
 
 // ---------- HTML ----------
 
-function render(data) {
+// The failing-criteria and blocked-page tables can run dozens of pages, so they print
+// as a companion PDF beside the summary: <out>-details.pdf.
+const detailsPdfPath = (pdfPath) => pdfPath.replace(/\.pdf$/i, '') + '-details.pdf';
+
+/** part: 'summary' (the executive summary) or 'details' (the companion PDF). */
+function render(data, part = 'summary', detailsFile = '') {
   const findings = data.findings.map(normalize);
   const totals = countBy(findings);
   const total = findings.length;
@@ -207,7 +213,7 @@ function render(data) {
 
   // Each phase lists at most PHASE_MAX items; the rest are counted in a note,
   // since every finding is listed in full under Findings.
-  const PHASE_MAX = 10;
+  const PHASE_MAX = 5;
   const phases = (data.phases ?? [
     { title: 'Remove blockers', items: groupFindings(findings.filter((f) => f.severity === 'critical')).map(groupLabel) },
     { title: 'Fix high-impact barriers', items: groupFindings(findings.filter((f) => f.severity === 'high')).map(groupLabel) },
@@ -281,6 +287,24 @@ function render(data) {
       <tbody>${deduction.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${s.n}</td><td class="num">${s.weight}</td><td class="num">−${s.d}</td></tr>`).join('')}
       <tr class="total"><td>Raw total</td><td class="num">${total}</td><td class="num muted">—</td><td class="num">−${deduction.reduce((a, s) => a + s.d, 0)}</td></tr></tbody></table>
       <p class="fine">This score starts at 100 and subtracts the weighted deductions for each severity level.</p>
+    </div>` : '';
+
+  // Unique issues: findings with the same description, component and criteria count once
+  // (ex: one missing label reported on 40 pages). Each keeps its worst severity.
+  const unique = new Map();
+  for (const f of findings) {
+    const key = JSON.stringify([f.description ?? f.title ?? '', f.component ?? '', f.wcag.map((w) => w.id).sort()]);
+    const u = unique.get(key);
+    if (!u || SEV_RANK[f.severity] < SEV_RANK[u]) unique.set(key, f.severity);
+  }
+  const uniqueBySev = countBy([...unique.values()].map((severity) => ({ severity })));
+  const uniqueCard = total ? `
+    <div class="card wide keep">
+      <h3>Unique issues</h3>
+      <p class="fine">${total} findings come down to <strong>${unique.size} unique issue${unique.size === 1 ? '' : 's'}</strong>. A finding counts once when another has the same description, component and WCAG criteria (ex: the same problem reported on many ${noun}s). Each unique issue is counted at its worst severity.</p>
+      <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Unique issues</th></tr></thead>
+      <tbody>${SEVERITIES.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${totals[s.key]}</td><td class="num">${uniqueBySev[s.key]}</td></tr>`).join('')}
+      <tr class="total"><td>Total</td><td class="num">${total}</td><td class="num">${unique.size}</td></tr></tbody></table>
     </div>` : '';
 
   const sg = data.severityGuide;
@@ -388,6 +412,45 @@ function render(data) {
         </dl>
       </article>`).join('')}`).join('');
 
+  const h2 = (html) => html.replace(/<h3>(.*?)<\/h3>/, '<h2>$1</h2>');
+  if (part === 'details') return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(appName)} · Accessibility Audit Details</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>${CSS}</style>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">Accessibility audit · Details</p>
+      <h1>${esc(appName)}</h1>
+      <p class="lede">${[criteriaRows.length && `Every WCAG 2.2 success criterion with at least one finding, worst first, and the ${noun}s where it fails`, blocked.length && `the ${noun}s testers couldn't test`].filter(Boolean).join(', plus ').replace(/^t/, 'T')}. A companion to the executive summary, which has the scores, priorities and remediation plan.</p>
+    </div>
+    <dl class="meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+  </header>
+  ${criteriaRows.length ? h2(criteriaTable) : ''}
+  ${criteriaRows.length && inferredUsed ? '<p class="fine">* Criterion not mapped by the source tool; assigned by the reviewer.</p>' : ''}
+  ${h2(blockedTable)}
+</main>
+</body>
+</html>`;
+
+  const inDetails = detailsFile ? ` <strong>${esc(detailsFile)}</strong>` : '';
+  const criteriaNote = criteriaRows.length ? `
+    <section class="card wide">
+      <h3>Failing WCAG success criteria and where it fails</h3>
+      <p>${criteriaRows.length} WCAG ${criteriaRows.length === 1 ? 'criterion fails' : 'criteria fail'}. The full list, with every ${noun} where each one fails, is in the companion PDF${inDetails}.</p>
+    </section>` : '';
+  const blockedNote = blocked.length ? `
+    <section class="card wide">
+      <h3>Blocked ${noun}s <span class="muted">· ${blocked.length}</span></h3>
+      <p>Testers couldn't reach or test ${plural(blocked.length, noun)}, so their manual results are incomplete and any problems on them aren't in this report yet. The list, with the reason for each, is in the companion PDF${inDetails}.</p>
+    </section>` : '';
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -446,9 +509,14 @@ function render(data) {
   ${platformSection}
 
   <div class="page-break"></div>
-  <h2>WCAG 2.2 Level ${level} reference</h2>
-  <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this audit found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? '<strong>Pass</strong>: tested on every platform with no failures. <strong>N/A</strong>: the app has none of that content (ex: no audio or video). <strong>Web only</strong>: applies to websites, not native apps. <strong>Not yet verified</strong>: testing isn\'t finished. A pass reflects this audit\'s testing; it isn\'t a guarantee of conformance.' : "A blank result means nothing surfaced in this audit's testing; it isn't a guarantee of conformance."}</p>
-  ${reference()}
+  <h2>Detailed results</h2>
+  <div class="grid">${levelPassing}${scoreTable}</div>
+  ${uniqueCard}
+  ${severityCard}
+  ${levelTable}
+  ${criteriaNote}
+  ${sharedTable}
+  ${blockedNote}
 
   ${quickWins}
 
@@ -457,17 +525,14 @@ function render(data) {
   <div class="phases">${phases.map(phaseCard).join('')}</div>
   </section>
 
-  <h2>Detailed results</h2>
-  <div class="grid">${levelPassing}${scoreTable}</div>
-  ${severityCard}
-  ${levelTable}
-  ${criteriaTable}
-  ${sharedTable}
-  ${blockedTable}
-
   <h2>Findings</h2>
   <p class="fine">Issues reported on several ${noun}s by the same rule are merged into one entry.${inferredUsed ? ' * marks a criterion assigned by the reviewer.' : ''}</p>
   ${detail}
+
+  <div class="page-break"></div>
+  <h2>WCAG 2.2 Level ${level} reference</h2>
+  <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this audit found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? '<strong>Pass</strong>: tested on every platform with no failures. <strong>N/A</strong>: the app has none of that content (ex: no audio or video). <strong>Web only</strong>: applies to websites, not native apps. <strong>Not yet verified</strong>: testing isn\'t finished. A pass reflects this audit\'s testing; it isn\'t a guarantee of conformance.' : "A blank result means nothing surfaced in this audit's testing; it isn't a guarantee of conformance."}</p>
+  ${reference()}
 
   <footer class="fine">${esc(data.footer ?? 'Automated scanners cover roughly 30–40% of WCAG success criteria. Findings marked "manual" come from hands-on keyboard and screen reader testing. Full conformance requires manual review of every flow.')}
   ${data.generated ? ` Report generated ${esc(data.generated)}.` : ''}</footer>
@@ -649,33 +714,41 @@ const args = process.argv.slice(2);
 const input = args.find((a) => !a.startsWith('--'));
 if (!input) { console.error('Usage: node render.mjs <report.json> [out.pdf] [--html]'); process.exit(1); }
 const out = resolve(args.filter((a) => !a.startsWith('--'))[1] ?? input.replace(/\.json$/i, '') + '.pdf');
-const htmlPath = out.replace(/\.pdf$/i, '') + '.html';
-
-writeFileSync(htmlPath, render(JSON.parse(readFileSync(input, 'utf8'))));
+const data = JSON.parse(readFileSync(input, 'utf8'));
+const detailsOut = detailsPdfPath(out);
+const hasDetails = data.findings.some((f) => normalize(f).wcag.length) || (data.blockedScreens ?? []).length > 0;
 const chrome = findChrome();
-if (!chrome) { console.error(`No Chrome/Chromium found. Set CHROME_PATH. HTML written to ${htmlPath}`); process.exit(2); }
-execFileSync(chrome, [
-  '--headless=new', '--disable-gpu', '--no-pdf-header-footer', '--export-tagged-pdf', '--generate-pdf-document-outline',
-  '--virtual-time-budget=15000', `--print-to-pdf=${out}`, pathToFileURL(htmlPath).href,
-], { stdio: ['ignore', 'ignore', 'pipe'] });
-// Chrome's tagged PDF still misses a few PDF/UA-1 requirements; pdfua_fix.py (pikepdf) closes them.
-const html = readFileSync(htmlPath, 'utf8');
-const links = Object.fromEntries([...html.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1].replace(/&amp;/g, '&'), m[2]]));
-const linksPath = out.replace(/\.pdf$/i, '') + '.links.json';
-const decode = (t) => t.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
-const headings = [...html.matchAll(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g)].map((m) => decode(m[1]));
-writeFileSync(linksPath, JSON.stringify({ links, headings }));
 const here = fileURLToPath(new URL('.', import.meta.url));
 const python = [process.env.PDFUA_PYTHON, join(here, '../.venv/bin/python'), join(homedir(), '.claude/skills/a11y-report-pdf/.venv/bin/python'), 'python3'].find((p) => {
   if (!p) return false;
   try { execFileSync(p, ['-c', 'import pikepdf'], { stdio: 'ignore' }); return true; } catch { return false; }
 });
-if (python) {
-  console.log(execFileSync(python, [join(here, 'pdfua_fix.py'), out, linksPath], { encoding: 'utf8' }).trim());
-} else {
+if (!python) {
   console.warn('Warning: pikepdf not found, so the PDF is tagged but NOT PDF/UA conformant.\n' +
     `  Fix: python3 -m venv ${join(here, '../.venv')} && ${join(here, '../.venv/bin/pip')} install pikepdf`);
 }
-unlinkSync(linksPath);
-console.log(`PDF: ${out}${args.includes('--html') ? `\nHTML: ${htmlPath}` : ''}`);
-if (!args.includes('--html')) unlinkSync(htmlPath);
+
+/** Write the HTML, print it to `pdf` with headless Chrome, and apply the PDF/UA fix-up. */
+function printPdf(html, pdf) {
+  const htmlPath = pdf.replace(/\.pdf$/i, '') + '.html';
+  writeFileSync(htmlPath, html);
+  if (!chrome) { console.error(`No Chrome/Chromium found. Set CHROME_PATH. HTML written to ${htmlPath}`); process.exit(2); }
+  execFileSync(chrome, [
+    '--headless=new', '--disable-gpu', '--no-pdf-header-footer', '--export-tagged-pdf', '--generate-pdf-document-outline',
+    '--virtual-time-budget=15000', `--print-to-pdf=${pdf}`, pathToFileURL(htmlPath).href,
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  // Chrome's tagged PDF still misses a few PDF/UA-1 requirements; pdfua_fix.py (pikepdf) closes them.
+  const links = Object.fromEntries([...html.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((m) => [m[1].replace(/&amp;/g, '&'), m[2]]));
+  const linksPath = pdf.replace(/\.pdf$/i, '') + '.links.json';
+  const decode = (t) => t.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+  const headings = [...html.matchAll(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g)].map((m) => decode(m[1]));
+  writeFileSync(linksPath, JSON.stringify({ links, headings }));
+  if (python) console.log(execFileSync(python, [join(here, 'pdfua_fix.py'), pdf, linksPath], { encoding: 'utf8' }).trim());
+  unlinkSync(linksPath);
+  console.log(`PDF: ${pdf}${args.includes('--html') ? `\nHTML: ${htmlPath}` : ''}`);
+  if (!args.includes('--html')) unlinkSync(htmlPath);
+}
+
+printPdf(render(data, 'summary', hasDetails ? basename(detailsOut) : ''), out);
+if (hasDetails) printPdf(render(data, 'details'), detailsOut);
+else if (existsSync(detailsOut)) unlinkSync(detailsOut); // a stale one from an earlier run

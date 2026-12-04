@@ -61,7 +61,7 @@ describe("buildSummaryData", () => {
       overallScore: assessment.overallScore,
     });
     expect(data.keyTakeaway).toBe("1 critical issue creates barriers on iOS + Android. Fix first: Password field blocks paste.");
-    expect(data.principleSummaries.U).toBe("Most serious: Password field blocks paste.");
+    expect(data.principleSummaries.U).toBe("Most serious: Accessible Authentication (Minimum)");
     expect(data.footer).toContain("1 of 2 checklist checks completed");
   });
 

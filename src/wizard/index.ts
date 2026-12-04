@@ -18,6 +18,7 @@ import { applyContext, mergeContexts, modalsByScreen, parseModals, parseNavigati
 import { MANUAL_CHECKLIST, TEST_MODES, TEST_PASSES, type AuditTarget, type ChecklistItem } from "../checklist.js";
 import { isReactNativeProject, RN_RULES, type CodeScanResult } from "../code-scan/react-native.js";
 import { FEATURE_LABEL, isFile, screensFromUrls, type ScreenDiscovery, type ScreenInfo } from "../code-scan/screens.js";
+import { detailsPdfPath } from "../pdf/summary.js";
 import { runQuickScan } from "../quick-scan.js";
 import { addKeyboardRun, loadKeyboardResults, writeKeyboardSummary } from "../keyboard/audit-run.js";
 import { runWarnings } from "../keyboard/summary.js";
@@ -162,6 +163,7 @@ async function quickScan(deps: WizardDeps): Promise<void> {
   out("");
   out(green(`✓ Report: ${result.markdown}`));
   if (result.pdf) out(green(`✓ Summary PDF: ${result.pdf}`));
+  if (result.pdf && existsSync(detailsPdfPath(result.pdf))) out(green(`✓ Details PDF: ${detailsPdfPath(result.pdf)}`));
   out(`\nScore ${result.assessment.overallScore}/100 · ${count(result.assessment.findings)}. Automated checks only: a full audit (${bold("npx bt-a11y")} → Full audit) adds manual testing.\n`);
 }
 

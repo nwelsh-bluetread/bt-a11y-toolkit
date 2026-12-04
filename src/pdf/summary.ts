@@ -18,6 +18,7 @@ import { MANUAL_CHECKLIST, type AuditTarget } from "../checklist.js";
 import type { ScreenInfo } from "../code-scan/screens.js";
 import { SEVERITY_MEANING, SEVERITY_NOTE, severitySourcesFor } from "../severity.js";
 import type { Assessment, Finding, Severity } from "../types.js";
+import { WCAG } from "../wcag.js";
 import type { ParsedChecklist } from "../wizard/checklist-md.js";
 import { buildCoverage, conformance, conformanceText, criterionResult, levelResults, SCORE_NOT_A_PASS_MARK, type CriterionResult } from "../wizard/coverage.js";
 import { buildQuickWins, effortText, impactText, quickWinTitle, topQuickWins } from "../wizard/quick-wins.js";
@@ -320,10 +321,16 @@ function principleSummaries(findings: SummaryFinding[]): Record<string, string> 
   for (const key of ["P", "O", "U", "R"]) {
     const list = findings.filter((f) => PRINCIPLE_OF(f.wcag) === key).sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
     if (list.length === 0) continue;
-    const top = [...new Set(list.map((f) => f.title))].slice(0, 2);
-    out[key] = `Most serious: ${top.join("; ")}.`;
+    // Name the WCAG criteria behind the worst findings, not the findings' own wording.
+    const top = [...new Set(list.map((f) => WCAG[f.wcag[0]!]?.name ?? f.wcag[0]!))].slice(0, 3);
+    out[key] = `Most serious: ${listText(top)}`;
   }
   return out;
+}
+
+/** "A", "A and B", "A, B, and C". */
+function listText(items: string[]): string {
+  return items.length < 3 ? items.join(" and ") : `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
 }
 
 /** Overrides from a11y-audit/summary-overrides.json, if present. */
@@ -331,6 +338,11 @@ export function loadSummaryOverrides(dir: string): Record<string, unknown> {
   const path = join(dir, "summary-overrides.json");
   if (!existsSync(path)) return {};
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+}
+
+/** The companion PDF the renderer writes beside the summary: the failing WCAG criteria and blocked-page tables. */
+export function detailsPdfPath(pdfPath: string): string {
+  return pdfPath.replace(/\.pdf$/i, "") + "-details.pdf";
 }
 
 /** Path to the vendored renderer (works from src/ under tsx and from dist/). */
