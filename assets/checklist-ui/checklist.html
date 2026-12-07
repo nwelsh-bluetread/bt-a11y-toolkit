@@ -204,8 +204,10 @@
   .captured-box h3 { margin: 0; font: 600 16px/1.2 var(--serif); }
   .captured-box h3 .count { font: 500 13px var(--sans, inherit); color: var(--muted); margin-left: 6px; }
   .captured-box p { margin: 4px 0 6px; }
-  .captured-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-  .captured-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+  .captured-list { list-style: none; margin: 0; padding: 0; display: grid; }
+  /* Each capture stacks the same way: what VoiceOver said, the suggestion, then the controls. */
+  .captured-list li { display: grid; justify-items: start; gap: 6px; padding: 10px 0; }
+  .captured-list li + li { border-top: 1px solid var(--line); }
   .captured-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .captured-said { display: flex; flex-direction: column; gap: 2px; }
   .captured-draft { font-size: 13px; color: var(--muted); }

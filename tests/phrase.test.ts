@@ -43,6 +43,17 @@ describe("draftFromPhrase", () => {
     }
   });
 
+  it("reads phrases without commas, as VoiceOver's captured phrase often comes", () => {
+    expect(draftFromPhrase("on switch")?.text).toMatch(/^Switch has no accessible name: VoiceOver says only “on switch”/);
+    expect(draftFromPhrase("Notifications switch")?.text).toMatch(/^Switch doesn't announce whether it's on or off/);
+    expect(crit("Learn more link")).toBe("2.4.4");
+    expect(crit("link Learn more")).toBe("2.4.4");
+    expect(check("Email edit text")).toBeUndefined();
+    expect(check("Sign in button")).toBeUndefined();
+    expect(check("Wi-Fi on switch")).toBeUndefined();
+    expect(check("Remember me checked checkbox")).toBeUndefined();
+  });
+
   it("ignores VoiceOver's usage hints", () => {
     expect(draftFromPhrase("button. You are currently on a button. To click this button, press Control-Option-Space.")?.text).toMatch(/says only “button”/);
   });

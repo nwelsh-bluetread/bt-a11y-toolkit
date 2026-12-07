@@ -49,6 +49,10 @@ const ROLES: Array<[string, Kind, string]> = [
 
 /** Parts of a phrase that are state, position or structure, not the control's name. */
 const STATE = /^(on|off|checked|unchecked|not checked|selected|not selected|mixed|pressed|not pressed|dimmed|expanded|collapsed|required|invalid data|visited|current page|has keyboard focus|clickable|group|web content|\d+ of \d+|heading level \d|list \d+ items?|selected \d+ of \d+)$/i;
+/** A state word at the end or start of what's left once the role is peeled off ("on" in "on switch"). */
+const STATE_WORD = "(not checked|not selected|invalid data|on|off|checked|unchecked|selected|mixed|pressed|dimmed|expanded|collapsed|required|visited|clickable)";
+const STATE_AT_END = new RegExp(`(?:^|\\s)${STATE_WORD}$`, "i");
+const STATE_AT_START = new RegExp(`^${STATE_WORD}(?:\\s|$)`, "i");
 const STATE_OF: Partial<Record<Kind, RegExp>> = {
   switch: /^(on|off)$/i,
   checkbox: /^(checked|unchecked|not checked|mixed)$/i,
@@ -74,16 +78,28 @@ export function draftFromPhrase(phrase: string): PhraseDraft | undefined {
     return { criterion: "1.1.1", check: "alt-text-meaningful", text: `Image is named by its file name: VoiceOver says ${says} instead of what the image shows.` };
   }
 
+  // Commas aren't reliable: VoiceOver's captured phrase often runs the parts together ("on switch").
   const parts = said.split(/\s*,\s*/).filter(Boolean);
   let role: [string, Kind, string] | undefined;
   const states: string[] = [];
   const nameParts: string[] = [];
   for (const part of parts) {
     const lower = part.toLowerCase();
-    const r = !role ? ROLES.find(([spoken]) => lower === spoken) : undefined;
-    if (r) role = r;
-    else if (STATE.test(lower)) states.push(lower);
-    else nameParts.push(part);
+    if (!role) {
+      const r = ROLES.find(([spoken]) => lower === spoken);
+      if (r) { role = r; continue; }
+    }
+    if (STATE.test(lower)) { states.push(lower); continue; }
+    // A role at the end or start of the part ("Sign in button", "link Learn more"), then state words beside it.
+    const r = !role ? ROLES.find(([spoken]) => lower.endsWith(` ${spoken}`) || lower.startsWith(`${spoken} `)) : undefined;
+    if (!r) { nameParts.push(part); continue; }
+    role = r;
+    let rest = lower.endsWith(` ${r[0]}`) ? part.slice(0, -r[0].length - 1) : part.slice(r[0].length + 1);
+    for (let m; (m = STATE_AT_END.exec(rest) ?? STATE_AT_START.exec(rest)); ) {
+      states.push(m[1]!.toLowerCase());
+      rest = (rest.slice(0, m.index) + rest.slice(m.index + m[0].length)).trim();
+    }
+    if (rest.trim()) nameParts.push(rest.trim());
   }
   const name = nameParts.join(", ");
 
