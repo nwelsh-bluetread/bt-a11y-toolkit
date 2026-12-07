@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Render an accessibility audit JSON file into an executive-summary PDF.
 // Usage: node render.mjs <report.json> [out.pdf] [--html]
-// Also writes <out>-details.pdf: the failing WCAG criteria, blocked pages and all findings, kept out of the summary.
+// Also writes <out>-details.pdf: the WCAG reference, blocked pages, failing criteria and all findings, kept out of the summary.
 // Zero dependencies: builds HTML, then prints it with headless Chrome/Chromium.
 //
 // Vendored from the a11y-report-pdf Claude skill so `bt-a11y report` can build the
@@ -11,7 +11,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { resolve, join, basename } from 'node:path';
+import { resolve, join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 
@@ -84,13 +84,13 @@ const SEVERITIES = [
 const SEV_RANK = Object.fromEntries(SEVERITIES.map((s, i) => [s.key, i]));
 
 const PRINCIPLES = [
-  { key: 'P', plain: 'Everyone can take in the content by sight, sound, screen reader or zoom.', name: 'Perceivable', question: 'Can every user see or hear the content?',
+  { key: 'P', plain: 'People can see, hear or have read aloud everything on screen: text, images and video.', example: 'Ex: a photo has a description that a screen reader reads aloud.', name: 'Perceivable', question: 'Can every user see or hear the content?',
     pass: ['Text alternatives for images and icons', 'Sufficient text and UI contrast', 'Content reflows and resizes without loss', 'Information not conveyed by color alone'] },
-  { key: 'O', plain: 'Everyone can use every control and get around, with a mouse, keyboard or other device.', name: 'Operable', question: 'Can every user navigate and interact?',
+  { key: 'O', plain: 'People can use every button, link and form, with a mouse, a keyboard or their voice.', example: "Ex: someone who can't use a mouse can reach every button with the Tab key.", name: 'Operable', question: 'Can every user navigate and interact?',
     pass: ['Every control reachable and usable by keyboard', 'Clear, visible focus indicator throughout', 'No keyboard traps in menus, modals or date pickers', 'Skip link, logical focus order and descriptive page titles'] },
-  { key: 'U', plain: 'Text, forms and behavior are clear and predictable, and help people fix mistakes.', name: 'Understandable', question: 'Is the content and behavior clear?',
+  { key: 'U', plain: 'Pages, forms and error messages are clear, so people know what to do and how to fix mistakes.', example: 'Ex: an error says “Enter a date formatted like 12/31/2026”, not just “Invalid”.', name: 'Understandable', question: 'Is the content and behavior clear?',
     pass: ['Every field has a visible label', 'Errors explain what went wrong and how to fix it', 'Page language declared', 'Consistent labels and navigation'] },
-  { key: 'R', plain: 'The app works reliably with assistive technology such as screen readers.', name: 'Robust', question: 'Does it work with assistive technology?',
+  { key: 'R', plain: 'The code tells screen readers what each thing is, so they read it out correctly.', example: 'Ex: a toggle is read as “Notifications, on, switch”, not just “switch”.', name: 'Robust', question: 'Does it work with assistive technology?',
     pass: ['Semantic HTML with valid, well-formed markup', 'Custom components expose correct name, role and state', 'Status updates are announced to screen readers', 'Landmarks identify page regions'] },
 ];
 
@@ -143,12 +143,12 @@ const countBy = (list) => Object.fromEntries(SEVERITIES.map((s) => [s.key, list.
 
 // ---------- HTML ----------
 
-// The failing criteria, blocked pages and all findings can run dozens of pages, so they
-// print as a companion PDF beside the summary: <out>-details.pdf.
+// The WCAG reference, blocked pages, failing criteria and all findings can run dozens of
+// pages, so they print as a companion PDF beside the summary: <out>-details.pdf.
 const detailsPdfPath = (pdfPath) => pdfPath.replace(/\.pdf$/i, '') + '-details.pdf';
 
 /** part: 'summary' (the executive summary) or 'details' (the companion PDF). */
-function render(data, part = 'summary', detailsFile = '') {
+function render(data, part = 'summary') {
   const findings = data.findings.map(normalize);
   const totals = countBy(findings);
   const total = findings.length;
@@ -183,7 +183,7 @@ function render(data, part = 'summary', detailsFile = '') {
     const body = pass
       ? `<ul class="checks">${(data.passNotes?.[p.key] ?? p.pass).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`
       : `<ul class="issues">${groups.slice(0, 4).map((g) => `
-          <li>${badge(g.severity)}<span class="issue-title">${esc(groupLabel(g))}${g.count > 1 && !g.component ? ` <span class="muted">(×${g.count})</span>` : ''}</span>
+          <li>${badge(g.severity)}<span class="issue-title">${esc(g.component ? `'${g.component}' component` : g.short ?? g.title)}${g.count > 1 ? ` <span class="muted">(${plural(g.count, 'log')})</span>` : ''}</span>
           <code>${esc(g.wcag[0]?.id ?? '')}${g.wcagInferred ? '*' : ''}</code></li>`).join('')}</ul>
           ${groups.length > 4 ? `<p class="more">+ ${plural(groups.length - 4, 'more issue type')} in All findings (details PDF)</p>` : ''}`;
     return `
@@ -268,16 +268,20 @@ function render(data, part = 'summary', detailsFile = '') {
     return `<span class="result result-${r.result}">${RESULT_TEXT[r.result]}</span>${why ? `<span class="ref-n">${esc(why)}</span>` : ''}`;
   };
   const conf = data.conformance;
+  // Every criterion at the target level and below (55 for AA), from the per-level results.
+  const levelTotal = (data.levelResults ?? []).reduce((n, l) => n + l.total, 0);
   // With criteria results, conformance means every applicable criterion passed, not just "no findings".
   const confLabel = conf ? (conf.conformant ? `Meets Level ${esc(conf.level)}` : 'Not yet conformant') : total ? 'Not yet conformant' : 'Conformant (automated)';
-  const LEVEL_COLS = [['pass', 'Pass'], ['fail', 'Fail'], ['na', 'N/A'], ['platform-na', 'Web only'], ['not-verified', 'Not yet verified']];
+  // "Web only" marks criteria that don't apply to native apps, so a website-only audit never has any.
+  const webOnlyAudit = noun === 'page';
+  const LEVEL_COLS = [['pass', 'Pass'], ['fail', 'Fail'], ['na', 'N/A'], ...(webOnlyAudit ? [] : [['platform-na', 'Web only']]), ['not-verified', 'Not yet verified']];
   const levelTable = data.levelResults?.length ? `
     <section class="card wide">
       <h3>Results by WCAG level</h3>
       ${conf ? `<p class="conf-callout">${esc(conf.text)}</p>` : ''}
       <table><thead><tr><th scope="col">Level</th>${LEVEL_COLS.map(([, l]) => `<th scope="col" class="num">${l}</th>`).join('')}<th scope="col" class="num">Criteria</th></tr></thead>
       <tbody>${data.levelResults.map((l) => `<tr><td>Level ${esc(l.level)}</td>${LEVEL_COLS.map(([k]) => `<td class="num">${l.counts[k]}</td>`).join('')}<td class="num">${l.total}</td></tr>`).join('')}</tbody></table>
-      <p class="fine"><strong>N/A</strong>: the app has none of the content the criterion covers (ex: no audio or video). <strong>Web only</strong>: the criterion applies to websites, not native apps (ex: Bypass Blocks for screenreader). <strong>Not yet verified</strong>: testing isn't finished for this criterion on every platform.</p>
+      <p class="fine"><strong>N/A</strong>: the ${webOnlyAudit ? 'site' : 'app'} has none of the content the criterion covers (ex: no audio or video). ${webOnlyAudit ? '' : '<strong>Web only</strong>: the criterion applies to websites, not native apps (ex: Bypass Blocks for screenreader). '}<strong>Not yet verified</strong>: testing isn't finished for this criterion on every platform.</p>
     </section>` : '';
 
   const reference = () => PRINCIPLES.map((p, pi) => {
@@ -407,8 +411,8 @@ function render(data, part = 'summary', detailsFile = '') {
     <section class="card wide">
       <h3>Blocked ${noun}s <span class="muted">· ${blocked.length}</span></h3>
       <p class="fine">Testers couldn't reach or test these ${noun}s, so their manual results are incomplete and any problems on them aren't in this report yet.</p>
-      <table><thead><tr><th scope="col">${Noun}</th><th scope="col">Platforms</th><th scope="col">Reason</th><th scope="col" class="num">Checks not done</th></tr></thead>
-      <tbody>${blocked.map((b) => `<tr><td>${esc(b.screen)}</td><td>${esc(b.platforms.join(', '))}</td><td>${esc(b.reason || '—')}</td><td class="num">${b.open}</td></tr>`).join('')}</tbody></table>
+      <table><thead><tr><th scope="col">${Noun}</th><th scope="col">Reason</th></tr></thead>
+      <tbody>${blocked.map((b) => `<tr><td>${esc(b.screen)}</td><td>${esc(b.reason || '—')}</td></tr>`).join('')}</tbody></table>
     </section>` : '';
 
   const detail = PRINCIPLES.filter((p) => byP[p.key].length).map((p) => `
@@ -425,7 +429,7 @@ function render(data, part = 'summary', detailsFile = '') {
             ? `<ul>${g.items.map((f) => `<li>${badge(f.severity)} ${esc(f.description)} <span class="muted">(${esc(f.pages.map(pageLabel).join(', '))})</span></li>`).join('')}</ul>`
             : esc(g.description)}</dd>
           ${g.remediation ? `<dt>Fix</dt><dd>${isUrl(g.remediation) ? `See <a href="${esc(g.remediation)}">rule documentation</a>.` : esc(g.remediation)}</dd>` : ''}
-          <dt>Source</dt><dd class="muted">${esc(g.reportedBy ?? '')}${g.rule ? ` · <code>${esc(g.rule)}</code>` : ''}${g.count > 1 ? ` · reported ${g.count}×` : ''}</dd>
+          <dt>Source</dt><dd class="muted">${esc(g.reportedBy ?? '')}${g.rule ? ` · <code>${esc(g.rule)}</code>` : ''}${g.count > 1 ? ` · ${plural(g.count, 'log')}` : ''}</dd>
         </dl>
       </article>`).join('')}`).join('');
 
@@ -446,13 +450,16 @@ function render(data, part = 'summary', detailsFile = '') {
     <div>
       <p class="eyebrow">Accessibility audit · Details</p>
       <h1>${esc(appName)}</h1>
-      <p class="lede">The full detail behind the executive summary: ${listText([criteriaRows.length && `the failing WCAG 2.2 criteria and the ${noun}s where each fails`, blocked.length && `the ${noun}s testers couldn't test`, total && 'every finding'].filter(Boolean))}. The summary has the scores, priorities and remediation plan.</p>
+      <p class="lede">The full detail behind the executive summary: ${listText([`the WCAG 2.2 Level ${level} reference`, blocked.length && `the ${noun}s testers couldn't test`, criteriaRows.length && `the failing criteria and the ${noun}s where each fails`, total && 'every finding'].filter(Boolean))}. The summary has the scores, priorities and remediation plan.</p>
     </div>
     <dl class="meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
   </header>
+  <h2>WCAG 2.2 Level ${level} reference</h2>
+  <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this audit found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? '<strong>Pass</strong>: tested on every platform with no failures. <strong>N/A</strong>: the app has none of that content (ex: no audio or video). <strong>Web only</strong>: applies to websites, not native apps. <strong>Not yet verified</strong>: testing isn\'t finished. A pass reflects this audit\'s testing; it isn\'t a guarantee of conformance.' : "A blank result means nothing surfaced in this audit's testing; it isn't a guarantee of conformance."}</p>
+  ${reference()}
+  ${h2(blockedTable)}
   ${criteriaRows.length ? h2(criteriaTable) : ''}
   ${criteriaRows.length && inferredUsed ? '<p class="fine">* Criterion not mapped by the source tool; assigned by the reviewer.</p>' : ''}
-  ${h2(blockedTable)}
   ${total ? `<h2>All findings</h2>
   ${findingsIntro}
   ${detail}` : ''}
@@ -460,22 +467,6 @@ function render(data, part = 'summary', detailsFile = '') {
 </body>
 </html>`;
 
-  const inDetails = detailsFile ? ` <strong>${esc(detailsFile)}</strong>` : '';
-  const criteriaNote = criteriaRows.length ? `
-    <section class="card wide">
-      <h3>Failing WCAG success criteria and where it fails</h3>
-      <p>${criteriaRows.length} WCAG ${criteriaRows.length === 1 ? 'criterion fails' : 'criteria fail'}. The full list, with every ${noun} where each one fails, is in the companion PDF${inDetails}.</p>
-    </section>` : '';
-  const findingsNote = total ? `
-    <section class="card wide">
-      <h3>All findings</h3>
-      <p>Every finding, grouped by principle, with the ${noun}s, elements, issue and fix for each (${plural(total, 'finding')}${groupFindings(findings).length < total ? `, merged into ${plural(groupFindings(findings).length, 'entry')}`.replace('entrys', 'entries') : ''}), is in the companion PDF${inDetails}.</p>
-    </section>` : '';
-  const blockedNote = blocked.length ? `
-    <section class="card wide">
-      <h3>Blocked ${noun}s <span class="muted">· ${blocked.length}</span></h3>
-      <p>Testers couldn't reach or test ${plural(blocked.length, noun)}, so their manual results are incomplete and any problems on them aren't in this report yet. The list, with the reason for each, is in the companion PDF${inDetails}.</p>
-    </section>` : '';
 
   return `<!doctype html>
 <html lang="en">
@@ -495,7 +486,7 @@ function render(data, part = 'summary', detailsFile = '') {
       <p class="lede">${esc(data.subtitle ?? `Assessed against WCAG 2.2 Level ${level}. Results are organized by the four POUR principles, the foundation of WCAG:`)}</p>
     </div>
     <dl class="meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-    <dl class="pour">${PRINCIPLES.map((p) => `<div><dt><span class="letter sm" aria-hidden="true">${p.key}</span>${p.name}</dt><dd>${esc(data.pourDescriptions?.[p.key] ?? p.plain)}</dd></div>`).join('')}</dl>
+    <dl class="pour">${PRINCIPLES.map((p) => `<div><dt><span class="letter sm" aria-hidden="true">${p.key}</span>${p.name}</dt><dd>${data.pourDescriptions?.[p.key] ? esc(data.pourDescriptions[p.key]) : `${esc(p.plain)}<span class="pour-ex">${esc(p.example)}</span>`}</dd></div>`).join('')}</dl>
   </header>
 
   <section class="tiles" aria-label="Overall results">
@@ -505,7 +496,7 @@ function render(data, part = 'summary', detailsFile = '') {
       <p class="score-big"><strong>${esc(data.overallScore)}</strong><span>/ 100</span><span class="conf-pill">${confLabel}</span></p>
       <span class="score-track" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Number(data.overallScore)))}%"></span></span>
       <p class="score-note">${conf
-        ? `Level ${esc(conf.level)} is all or nothing: every applicable criterion must pass. <strong>${conf.pass} of ${conf.applicable}</strong> pass today.`
+        ? `Level ${esc(conf.level)} is all or nothing: every applicable criterion must pass. ${levelTotal ? `It has ${levelTotal} criteria${levelTotal > conf.applicable ? `; ${levelTotal - conf.applicable} don't apply to this ${data.pageNoun === 'screen' ? 'app' : 'site'}` : ''}. ` : ''}<strong>${conf.pass} of ${conf.applicable}</strong> pass today.`
         : `${esc(data.scoreNote ?? 'Starts at 100; every issue lowers it, weighted by severity.')} ${failing.length} of 4 principles need remediation for Level ${level}.`}</p>` : `
       <p class="eyebrow">Overall status</p>
       <p class="status-big">${confLabel}</p>
@@ -538,9 +529,7 @@ function render(data, part = 'summary', detailsFile = '') {
   <div class="grid">${levelPassing}${scoreTable}</div>
   ${uniqueCard}
   ${levelTable}
-  ${criteriaNote}
   ${sharedTable}
-  ${blockedNote}
 
   ${quickWins}
 
@@ -549,11 +538,6 @@ function render(data, part = 'summary', detailsFile = '') {
   <div class="phases">${phases.map(phaseCard).join('')}</div>
   </section>
 
-  ${findingsNote}
-
-  <h2>WCAG 2.2 Level ${level} reference</h2>
-  <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this audit found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? '<strong>Pass</strong>: tested on every platform with no failures. <strong>N/A</strong>: the app has none of that content (ex: no audio or video). <strong>Web only</strong>: applies to websites, not native apps. <strong>Not yet verified</strong>: testing isn\'t finished. A pass reflects this audit\'s testing; it isn\'t a guarantee of conformance.' : "A blank result means nothing surfaced in this audit's testing; it isn't a guarantee of conformance."}</p>
-  ${reference()}
 
   <footer class="fine">${esc(data.footer ?? 'Automated scanners cover roughly 30–40% of WCAG success criteria. Findings marked "manual" come from hands-on keyboard and screen reader testing. Full conformance requires manual review of every flow.')}
   ${data.generated ? ` Report generated ${esc(data.generated)}.` : ''}</footer>
@@ -593,6 +577,7 @@ tbody th[scope="row"] { text-align: left; font-weight: 500; }
 .pour { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 2px 0 0; }
 .pour dt { font-weight: 600; font-size: 9pt; display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
 .pour dd { margin: 0; font-size: 8pt; color: var(--muted); line-height: 1.4; }
+.pour-ex { display: block; margin-top: 3px; font-style: italic; }
 .letter.sm { width: 18px; height: 18px; font-size: 8.5pt; }
 .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 6px 0 0; align-content: start; }
 .meta dt { font-size: 8pt; color: var(--muted); }
@@ -740,7 +725,6 @@ if (!input) { console.error('Usage: node render.mjs <report.json> [out.pdf] [--h
 const out = resolve(args.filter((a) => !a.startsWith('--'))[1] ?? input.replace(/\.json$/i, '') + '.pdf');
 const data = JSON.parse(readFileSync(input, 'utf8'));
 const detailsOut = detailsPdfPath(out);
-const hasDetails = data.findings.length > 0 || (data.blockedScreens ?? []).length > 0;
 const chrome = findChrome();
 const here = fileURLToPath(new URL('.', import.meta.url));
 const python = [process.env.PDFUA_PYTHON, join(here, '../.venv/bin/python'), join(homedir(), '.claude/skills/a11y-report-pdf/.venv/bin/python'), 'python3'].find((p) => {
@@ -773,6 +757,5 @@ function printPdf(html, pdf) {
   if (!args.includes('--html')) unlinkSync(htmlPath);
 }
 
-printPdf(render(data, 'summary', hasDetails ? basename(detailsOut) : ''), out);
-if (hasDetails) printPdf(render(data, 'details'), detailsOut);
-else if (existsSync(detailsOut)) unlinkSync(detailsOut); // a stale one from an earlier run
+printPdf(render(data, 'summary'), out);
+printPdf(render(data, 'details'), detailsOut);

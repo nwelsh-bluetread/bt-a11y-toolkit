@@ -29,7 +29,7 @@ import { comparePlatforms, PLATFORM_LABEL } from "../wizard/platforms.js";
 /** One finding in the renderer's input schema. */
 export interface SummaryFinding {
   title: string;
-  /** Findings with the same group are merged in the PDF (pages unioned, ×N shown). */
+  /** Findings with the same group are merged in the PDF (pages unioned, "N logs" shown). */
   group: string;
   rule: string;
   severity: Severity;
@@ -323,7 +323,7 @@ function principleSummaries(findings: SummaryFinding[]): Record<string, string> 
     if (list.length === 0) continue;
     // Name the WCAG criteria behind the worst findings, not the findings' own wording.
     // Findings with no criterion (they fall under Robust) have no name to show, so skip them.
-    const names = list.map((f) => f.wcag[0]?.trim()).filter((id): id is string => !!id).map((id) => WCAG[id]?.name ?? id);
+    const names = list.map((f) => f.wcag[0]?.trim()).filter((id): id is string => !!id).map((id) => (WCAG[id] ? `${id} ${WCAG[id]!.name}` : id));
     const top = [...new Set(names)].slice(0, 1);
     if (top.length) out[key] = `Most serious: ${listText(top)}`;
   }
@@ -342,7 +342,7 @@ export function loadSummaryOverrides(dir: string): Record<string, unknown> {
   return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
 }
 
-/** The companion PDF the renderer writes beside the summary: the failing WCAG criteria, blocked pages and all findings. */
+/** The companion PDF the renderer writes beside the summary: the WCAG reference, blocked pages, failing criteria and all findings. */
 export function detailsPdfPath(pdfPath: string): string {
   return pdfPath.replace(/\.pdf$/i, "") + "-details.pdf";
 }

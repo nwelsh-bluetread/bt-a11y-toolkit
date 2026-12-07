@@ -61,7 +61,7 @@ describe("buildSummaryData", () => {
       overallScore: assessment.overallScore,
     });
     expect(data.keyTakeaway).toBe("1 critical issue creates barriers on iOS + Android. Fix first: Password field blocks paste.");
-    expect(data.principleSummaries.U).toBe("Most serious: Accessible Authentication (Minimum)");
+    expect(data.principleSummaries.U).toBe("Most serious: 3.3.8 Accessible Authentication (Minimum)");
     expect(data.footer).toContain("1 of 2 checklist checks completed");
   });
 
@@ -97,7 +97,7 @@ describe("buildSummaryData", () => {
       { ruleId: "status", title: "Status not announced", description: "", severity: "medium", wcag: wcag("4.1.3"), platforms: ["ios"], source: "manual", evidence: { screen: "Login" } },
     ];
     const d = buildSummaryData(session, findingsToAssessment(robust, { platforms: ["ios", "android"], targetLevel: "AA" }), checklist, {});
-    expect(d.principleSummaries.R).toBe("Most serious: Name, Role, Value");
+    expect(d.principleSummaries.R).toBe("Most serious: 4.1.2 Name, Role, Value");
   });
 
   it("lets summary-overrides.json replace generated fields", () => {
