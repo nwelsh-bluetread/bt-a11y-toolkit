@@ -555,8 +555,8 @@ function render(data, part = 'summary') {
 
   <h2>Detailed results</h2>
   <div class="grid">${levelPassing}${scoreTable}</div>
-  ${uniqueCard}
   ${levelTable}
+  ${uniqueCard}
   ${sharedTable}
 
   ${quickWins}
