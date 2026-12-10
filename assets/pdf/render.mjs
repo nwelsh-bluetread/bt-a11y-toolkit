@@ -229,24 +229,46 @@ function render(data, part = 'summary') {
   }
   const uniqueIssues = [...unique.values()];
   const uniqueBySev = countBy(uniqueIssues);
-  const fixLabel = (u) => {
+  const fixName = (u) => {
     const name = u.short ?? u.title;
-    const label = u.component && !name.toLowerCase().includes(u.component.toLowerCase()) ? `${u.component}: ${name}` : name;
-    return u.logs > 1 ? `${label} (${plural(u.logs, 'log')})` : label;
+    return u.component && !name.toLowerCase().includes(u.component.toLowerCase()) ? `${u.component}: ${name}` : name;
   };
+  const fixLabel = (u) => (u.logs > 1 ? `${u.name} (${plural(u.logs, 'log')})` : u.name);
 
-  // Phases list one fix per unique issue, in its worst severity's phase, biggest payoff first.
+  // Phase fixes: unique issues that would print the same line (same title and component, but a
+  // slightly different description or criteria) merge into one fix, so no line repeats across phases.
+  // Each keeps its worst severity and the total findings it clears.
+  const fixMap = new Map();
+  for (const u of uniqueIssues) {
+    const name = fixName(u);
+    const key = name.trim().toLowerCase();
+    const fx = fixMap.get(key) ?? { name, severity: u.severity, logs: 0 };
+    fx.logs += u.logs;
+    if (SEV_RANK[u.severity] < SEV_RANK[fx.severity]) fx.severity = u.severity;
+    fixMap.set(key, fx);
+  }
+  const fixesAll = [...fixMap.values()];
+
+  // Phases list one fix per line, in its worst severity's phase, biggest payoff first.
   // Each lists at most PHASE_MAX; the rest are counted in a note, since every finding is in All findings.
   const PHASE_MAX = 5;
   const phaseOf = (sevs, title) => {
-    const fixes = uniqueIssues.filter((u) => sevs.includes(u.severity)).sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || b.logs - a.logs);
+    const fixes = fixesAll.filter((u) => sevs.includes(u.severity)).sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || b.logs - a.logs);
     return { title, items: fixes.map(fixLabel), logs: fixes.reduce((n, u) => n + u.logs, 0) };
   };
+  // Hand-written phases are deduped too: an item appears once, in the first phase that lists it.
+  const seenItems = new Set();
   const phases = (data.phases ?? [
     phaseOf(['critical'], 'Remove blockers'),
     phaseOf(['high'], 'Fix high-impact barriers'),
     phaseOf(['medium', 'low'], 'Polish and harden'),
-  ]).filter((p) => p.items.length);
+  ]).map((p) => ({
+    ...p,
+    items: (p.items ?? []).filter((t) => {
+      const k = String(t).trim().toLowerCase();
+      return seenItems.has(k) ? false : seenItems.add(k);
+    }),
+  })).filter((p) => p.items.length);
   const phaseCard = (p, i) => `
     <section class="card phase">
       <p class="eyebrow mono">Phase ${i + 1}${p.duration ? ` · ${esc(p.duration)}` : ''}</p>
@@ -328,7 +350,7 @@ function render(data, part = 'summary') {
   const uniqueCard = total ? `
     <div class="card wide keep">
       <h3>Unique issues</h3>
-      <p class="fine">${total} findings come down to <strong>${unique.size} unique issue${unique.size === 1 ? '' : 's'}</strong>. A finding counts once when another has the same description, component and WCAG criteria (ex: the same problem reported on many ${noun}s), since one fix to the shared code clears them all. Each unique issue is counted at its worst severity. The remediation phases list one fix per unique issue.</p>
+      <p class="fine">${total} findings come down to <strong>${unique.size} unique issue${unique.size === 1 ? '' : 's'}</strong>. A finding counts once when another has the same description, component and WCAG criteria (ex: the same problem reported on many ${noun}s), since one fix to the shared code clears them all. Each unique issue is counted at its worst severity. The remediation phases list each fix once.</p>
       <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Unique issues</th></tr></thead>
       <tbody>${SEVERITIES.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${totals[s.key]}</td><td class="num">${uniqueBySev[s.key]}</td></tr>`).join('')}
       <tr class="total"><td>Total</td><td class="num">${total}</td><td class="num">${unique.size}</td></tr></tbody></table>
