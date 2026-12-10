@@ -25,22 +25,22 @@ h1 { font-size: 24pt; }
 .lede { max-width: none; }
 h2.section { font-size: 13pt; margin: 4px 0 3px; }
 .why { display: grid; grid-template-columns: 1fr 1.9fr 1fr 1fr; gap: 16px; }
-.why p b { color: var(--ink); font-weight: 600; }
-.why section { border-top: 3px solid var(--high); padding-top: 6px; }
+.why p b { color: var(--ink); font-weight: 700; }
+.why section { border-top: 3px solid var(--teal); padding-top: 6px; }
 .why h3 { font-size: 10.5pt; line-height: 1.2; margin-bottom: 3px; }
 .why p { font-size: 8pt; line-height: 1.4; color: var(--muted); }
 .section-intro { font-size: 8.5pt; line-height: 1.4; margin: -2px 0 5px; }
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; list-style: none; margin: 0; padding: 0; }
-.levels > li { padding: 5px 12px; border-top: 4px solid var(--critical); background: var(--card); border-radius: 0 0 8px 8px; font-size: 8pt; line-height: 1.4; }
-.levels > li:nth-child(2) { border-top-color: var(--high); }
-.levels > li:nth-child(3) { border-top-color: var(--medium); }
+.levels > li { padding: 5px 12px; border-top: 4px solid var(--ink); background: var(--page); border-radius: 0 0 10px 10px; font-size: 8pt; line-height: 1.4; }
+.levels > li:nth-child(2) { border-top-color: var(--teal); }
+.levels > li:nth-child(3) { border-top-color: var(--aqua); }
 .levels h3 { font-size: 12pt; display: flex; justify-content: space-between; align-items: baseline; }
-.levels .q { font-weight: 600; font-size: 8.5pt; margin: 1px 0 3px; }
-.levels h3 .rec { font-family: var(--sans); vertical-align: 3px; }
+.levels .q { font-weight: 700; font-size: 8.5pt; margin: 1px 0 3px; }
+.levels h3 .rec { vertical-align: 3px; }
 .levels ul { margin: 4px 0 0; padding-left: 14px; }
 .levels ul li { margin: 1px 0; }
 .levels .who { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--line); }
-.rec { display: inline-block; font-size: 7pt; font-weight: 600; background: var(--high); color: #fff; border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: 1px; }
+.rec { display: inline-block; font: 700 6.5pt var(--mono-font); background: var(--aqua); color: var(--ink); border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: 1px; }
 .bottom { display: grid; grid-template-columns: 1.55fr 1fr; gap: 10px; margin-top: 2px; }
 .sample { padding: 8px 12px; }
 .sample .tiles { grid-template-columns: 1.5fr repeat(4, 1fr); gap: 6px; margin: 4px 0 6px; }
@@ -51,9 +51,9 @@ h2.section { font-size: 13pt; margin: 4px 0 3px; }
 .sample .conf-pill { font-size: 6.5pt; padding: 2px 7px; margin-top: 3px; }
 .sample .priorities li { padding: 4px 0; }
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; list-style: none; margin: 0; padding: 0; }
-.steps li { padding: 5px 11px; border-top: 3px solid var(--critical); background: var(--card); border-radius: 0 0 8px 8px; }
-.steps li:nth-child(2) { border-top-color: var(--high); } .steps li:nth-child(3) { border-top-color: var(--medium); } .steps li:nth-child(4) { border-top-color: var(--low); }
-.step-n { font-size: 8pt; color: var(--muted); margin-right: 2px; }
+.steps li { padding: 5px 11px; border-top: 3px solid var(--ink); background: var(--page); border-radius: 0 0 10px 10px; }
+.steps li:nth-child(2) { border-top-color: var(--teal-hover); } .steps li:nth-child(3) { border-top-color: var(--teal); } .steps li:nth-child(4) { border-top-color: var(--aqua); }
+.step-n { font: 500 7.5pt var(--mono-font); color: var(--teal); margin-right: 2px; }
 .steps h3 { font-size: 10.5pt; margin-bottom: 2px; }
 .steps p { font-size: 8pt; line-height: 1.35; color: var(--muted); }
 .weights { padding: 8px 12px; }
@@ -61,14 +61,18 @@ h2.section { font-size: 13pt; margin: 4px 0 3px; }
 .weights td { padding: 3px 6px; vertical-align: middle; }
 .weights .fine { margin-top: 5px; font-size: 7pt; line-height: 1.35; }
 .faq { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 6px 18px; }
-.faq h3 { font-family: var(--sans); font-size: 8.5pt; font-weight: 600; line-height: 1.3; }
+.faq h3 { font-family: var(--body); font-size: 8.5pt; font-weight: 700; letter-spacing: 0; line-height: 1.3; }
 .faq p { font-size: 8pt; line-height: 1.35; color: var(--muted); margin-top: 1px; }
-.cta { margin-top: 5px; display: flex; justify-content: space-between; align-items: center; padding: 6px 14px; background: var(--ink); color: #fff; border-radius: 10px; font-size: 9pt; }
-.cta .disclaimer { font-size: 7pt; color: #c9cbd0; white-space: nowrap; margin-left: 12px; }
-.cta strong { font-family: var(--serif); font-size: 11pt; font-weight: 600; }
+.cta { margin-top: 5px; display: flex; justify-content: space-between; align-items: center; padding: 6px 14px; background: var(--teal); color: #fff; border-radius: 10px; font-size: 9pt; }
+.cta .disclaimer { font-size: 7pt; color: #fff; white-space: nowrap; margin-left: 12px; }
+.cta strong { font-family: var(--display); font-size: 11pt; font-weight: 600; }
+.cta a { color: #fff; }
 `;
 
-const badge = (k, label) => `<span class="badge sev-${k}">${label}</span>`;
+// Severity is never shown by color alone: a shape always goes with the word.
+const SHAPES = { critical: '■', high: '▲', medium: '●', low: '○' };
+const shape = (k) => `<span class="shape" aria-hidden="true">${SHAPES[k]}</span>`;
+const badge = (k, label) => `<span class="badge sev-${k}">${shape(k)}${label}</span>`;
 
 const html = `<!doctype html>
 <html lang="en">
@@ -76,7 +80,7 @@ const html = `<!doctype html>
 <meta charset="utf-8">
 <title>Web Accessibility, in Plain Terms · BlueTread</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400;1,9..144,600&amp;family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap">
 <style>${reportCss}${CSS}</style>
 </head>
 <body>
@@ -151,10 +155,10 @@ const html = `<!doctype html>
           <p class="eyebrow">Score</p>
           <p class="score-big"><strong>71</strong><span>/ 100</span><span class="conf-pill">Not yet conformant</span></p>
         </div>
-        <div class="tile"><p class="big">1</p><p><span class="dot sev-critical" aria-hidden="true"></span>Critical</p></div>
-        <div class="tile"><p class="big">2</p><p><span class="dot sev-high" aria-hidden="true"></span>High</p></div>
-        <div class="tile"><p class="big">3</p><p><span class="dot sev-medium" aria-hidden="true"></span>Medium</p></div>
-        <div class="tile"><p class="big">6</p><p><span class="dot sev-low" aria-hidden="true"></span>Low</p></div>
+        <div class="tile"><p class="big">1</p><p><span class="sev-ink sev-critical">${shape('critical')}</span>Critical</p></div>
+        <div class="tile"><p class="big">2</p><p><span class="sev-ink sev-high">${shape('high')}</span>High</p></div>
+        <div class="tile"><p class="big">3</p><p><span class="sev-ink sev-medium">${shape('medium')}</span>Medium</p></div>
+        <div class="tile"><p class="big">6</p><p><span class="sev-ink sev-low">${shape('low')}</span>Low</p></div>
       </div>
       <div class="priorities">
         <ol>

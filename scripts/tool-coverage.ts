@@ -173,7 +173,7 @@ table.cov th[scope="row"] { font-weight: 500; font-size: 8.5pt; text-transform: 
 table.cov th[scope="row"] code { color: var(--muted); margin-right: 3px; }
 th.c, td.c { text-align: center; width: 0.62in; }
 td.yes { color: var(--pass-ink); font-weight: 700; font-size: 10pt; }
-td.no { color: #b5bcc6; }
+td.no { color: var(--divider-dashed); }
 .plat { display: block; font-size: 6.5pt; text-transform: none; letter-spacing: 0; font-weight: 400; }
 tr.manual-only td, tr.manual-only th { background: var(--card); }
 .page-break-before { break-before: page; }

@@ -128,7 +128,7 @@ export function buildSummaryData(
     targetLevel: project.targetLevel,
     scope: `${scope || "App"} · ${platforms}`,
     pageNoun: pages && !mobile ? "page" : mobile && !pages ? "screen" : "screen/page",
-    preparedBy: "BlueTread",
+    preparedBy: "AllScreens Accessibility",
     overallScore: assessment.overallScore,
     ...(Object.keys(assessment.wcag).length
       ? {
