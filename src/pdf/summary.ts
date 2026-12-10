@@ -109,15 +109,25 @@ export function buildSummaryData(
   const findings = mergeManualIntoScan(assessment.findings.map((f) => toSummaryFinding(f, screens, project.targets)));
   const counts = assessment.counts;
 
-  const mobile = screens.filter((s) => s.kind === "mobile").length;
-  const pages = screens.filter((s) => s.kind === "web").length;
+  const blocked = blockedScreens(checklist);
+  // The scope counts only screens that were tested. A screen blocked on every platform it
+  // applies to isn't scored; it's listed separately (cover note + Blocked pages section).
+  const blockedTargets = new Map(blocked.map((b) => [b.screen, b.platforms]));
+  const fullyBlocked = (s: (typeof screens)[number]) => {
+    const on = blockedTargets.get(s.name);
+    if (!on) return false;
+    const applies = s.kind === "web" ? ["web"] : project.targets.filter((t) => t !== "web");
+    return applies.length > 0 && applies.every((t) => on.includes(t as AuditTarget));
+  };
+  const tested = screens.filter((s) => !fullyBlocked(s));
+  const mobile = tested.filter((s) => s.kind === "mobile").length;
+  const pages = tested.filter((s) => s.kind === "web").length;
   const platforms = project.targets.map((t) => TARGET_LABEL[t]).join(" + ");
   const scope = [mobile && `${mobile} screen${mobile === 1 ? "" : "s"}`, pages && `${pages} page${pages === 1 ? "" : "s"}`]
     .filter(Boolean)
     .join(" + ");
 
   const answered = checklist.rows.filter((r) => r.status !== "open").length;
-  const blocked = blockedScreens(checklist);
   const coverage = buildCoverage(session, checklist);
   const tools = [...new Set(session.automated.map((r) => TOOL_LABEL[r.tool] ?? r.tool))];
 
@@ -126,7 +136,7 @@ export function buildSummaryData(
     auditDate: now.toISOString().slice(0, 10),
     generated: now.toISOString(),
     targetLevel: project.targetLevel,
-    scope: `${scope || "App"} · ${platforms}`,
+    scope: `${scope || "App"}${blocked.length ? " tested" : ""} · ${platforms}`,
     pageNoun: pages && !mobile ? "page" : mobile && !pages ? "screen" : "screen/page",
     preparedBy: "AllScreens Accessibility",
     overallScore: assessment.overallScore,

@@ -172,7 +172,7 @@ function render(data, part = 'summary') {
   const meta = [
     ['Audit date', fmtDate(data.auditDate ?? data.generated ?? new Date().toISOString())],
     ['Target', data.standard ?? `WCAG 2.2 ${level}`],
-    ['Scope', blocked.length ? `${scope} · ${plural(blocked.length, `blocked ${noun}`)}` : scope],
+    ['Scope', blocked.length ? `${scope} · ${plural(blocked.length, `blocked ${noun}`)} (not scored)` : scope],
     ['Prepared by', data.preparedBy ?? 'AllScreens Accessibility'],
   ];
 
@@ -555,8 +555,8 @@ function render(data, part = 'summary') {
 
   <h2>Detailed results</h2>
   <div class="grid">${levelPassing}${scoreTable}</div>
-  ${levelTable}
   ${uniqueCard}
+  ${levelTable}
   ${sharedTable}
 
   ${quickWins}
