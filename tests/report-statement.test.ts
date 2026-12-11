@@ -161,6 +161,15 @@ describe("rendered PDF", () => {
     expect(text).toMatch(/1 blocked page and 1 excluded item: untested, so not scored/);
   });
 
+  it("counts failed, untested and blocked criteria next to the score", () => {
+    const levelResults = [
+      { level: "A", counts: { pass: 2, fail: 3, na: 0, "platform-na": 0, "not-verified": 25, blocked: 1 } },
+      { level: "AA", counts: { pass: 0, fail: 1, na: 0, "platform-na": 0, "not-verified": 23, blocked: 0 } },
+    ];
+    const text = visible(render({ ...data, levelResults, conformance: { ...data.conformance, pass: 2, applicable: 55 } }, "summary"));
+    expect(text).toContain("2 of 55 passed under stated conditions; 4 failed, 48 untested, and 1 blocked.");
+  });
+
   it("prints Tables 1 and 2 and the sign-off after the cover", () => {
     const text = visible(summary);
     expect(text).toContain("Table 1. Pages, roles, languages and workflows assessed");

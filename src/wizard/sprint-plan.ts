@@ -1,0 +1,553 @@
+/**
+ * High-level remediation sprint plan: an optional part of an audit, started
+ * from the `npx bt-a11y` menu once there are findings. It builds its own client PDF.
+ *
+ * The unit of work is a unique issue: one finding group in the PDF (one F-ID).
+ * Each one is estimated from its fix type, counting repeats once:
+ *
+ *   first fix      working out the fix and making it once            FIX_TYPES[type].first
+ *   other places   each other code location / element / page to change FIX_TYPES[type].each
+ *   repeats        each other screen it showed up on, already fixed     VERIFY_EACH (a check only)
+ *   QA / retest    a share of the above                                  qaPercent
+ *
+ * A shared component used on 30 screens is one place to change plus 29
+ * repeats to check, not 30 fixes. Hours are a range (low–high); sprints are
+ * packed with the midpoint, highest severity first, against the team's
+ * capacity. Every failing WCAG criterion is listed with its hours and the
+ * sprint it should stop failing in.
+ *
+ * `a11y-audit/estimate-overrides.json` can change the hours for a fix type, put
+ * a rule under another fix type, or set the hours for one issue by F-ID.
+ */
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { SummaryData, SummaryFinding } from "../pdf/summary.js";
+import type { Severity } from "../types.js";
+import { WCAG } from "../wcag.js";
+
+/** [low, high] hours. */
+export type Hours = [number, number];
+
+export type FixType =
+  | "names"
+  | "semantics"
+  | "contrast"
+  | "layout"
+  | "keyboard"
+  | "pointer"
+  | "target"
+  | "announce"
+  | "forms"
+  | "media"
+  | "motion"
+  | "content"
+  | "navigation"
+  | "investigate";
+
+export interface FixTypeEstimate {
+  label: string;
+  /** Working out the fix and making it the first time. */
+  first: Hours;
+  /** Each further place to change (code location, element, page). */
+  each: Hours;
+}
+
+export const FIX_TYPES: Record<FixType, FixTypeEstimate> = {
+  names: { label: "Accessible names & text alternatives", first: [0.5, 1.5], each: [0.15, 0.5] },
+  semantics: { label: "Roles, structure & state", first: [1, 2], each: [0.25, 0.5] },
+  contrast: { label: "Color & contrast", first: [1, 3], each: [0.1, 0.25] },
+  layout: { label: "Text size, reflow & layout", first: [4, 10], each: [0.5, 1.5] },
+  keyboard: { label: "Keyboard & focus", first: [3, 6], each: [0.5, 1.5] },
+  pointer: { label: "Gestures & pointer input", first: [3, 6], each: [1, 2] },
+  target: { label: "Touch target size", first: [1, 2], each: [0.25, 0.5] },
+  announce: { label: "Announcements & status messages", first: [2, 4], each: [0.5, 1] },
+  forms: { label: "Forms, input & errors", first: [2, 5], each: [0.5, 1.5] },
+  media: { label: "Captions & media alternatives", first: [2, 6], each: [1, 3] },
+  motion: { label: "Motion, timing & animation", first: [2, 4], each: [0.5, 1.5] },
+  content: { label: "Content & wording", first: [0.5, 1], each: [0.1, 0.25] },
+  navigation: { label: "Navigation & consistency", first: [4, 8], each: [0.5, 1] },
+  investigate: { label: "Needs investigation", first: [2, 4], each: [0.5, 1] },
+};
+
+/** Checking a repeat (the same problem on another screen) once its shared fix is in. */
+export const VERIFY_EACH: Hours = [0.05, 0.15];
+export const DEFAULT_QA_PERCENT = 25;
+/** Hours converted to work weeks for one person: a 40-hour week. */
+export const DEFAULT_HOURS_PER_WORK_WEEK = 40;
+
+/** Rules whose fix differs from what their main criterion suggests. */
+const RULE_FIX_TYPE: Record<string, FixType> = {
+  "rn-control-name": "names",
+  "rn-image-alt": "names",
+  "rn-input-label": "names",
+  "rn-label-in-name": "names",
+  "rn-control-role": "semantics",
+  "rn-control-state": "semantics",
+  "rn-hidden-control": "semantics",
+  "rn-heading-role": "semantics",
+  "rn-input-purpose": "forms",
+  "rn-paste-blocked": "forms",
+  "rn-font-scaling": "layout",
+  "rn-font-scaling-cap": "layout",
+  "rn-font-scaling-global": "layout",
+  "rn-target-size": "target",
+  "rn-contrast": "contrast",
+  "rn-orientation-lock": "layout",
+  "rn-reduce-motion": "motion",
+  // axe / Lighthouse rules whose criterion is 4.1.2 or 1.3.1 but whose fix is a name.
+  "button-name": "names",
+  "link-name": "names",
+  "image-alt": "names",
+  "input-image-alt": "names",
+  "label": "names",
+  "select-name": "names",
+  "aria-input-field-name": "names",
+  "aria-toggle-field-name": "names",
+  "frame-title": "names",
+  "svg-img-alt": "names",
+  "role-img-alt": "names",
+  "color-contrast": "contrast",
+  "document-title": "content",
+  "html-has-lang": "content",
+  "html-lang-valid": "content",
+  "link-in-text-block": "contrast",
+  "meta-viewport": "layout",
+  "target-size": "target",
+};
+
+/** By the issue's main WCAG criterion, when the rule isn't listed. */
+const CRITERION_FIX_TYPE: Record<string, FixType> = {
+  "1.1.1": "names",
+  "1.2.1": "media", "1.2.2": "media", "1.2.3": "media", "1.2.4": "media", "1.2.5": "media",
+  "1.3.1": "semantics", "1.3.2": "semantics", "1.3.3": "content", "1.3.4": "layout", "1.3.5": "forms",
+  "1.4.1": "contrast", "1.4.2": "motion", "1.4.3": "contrast", "1.4.4": "layout", "1.4.5": "content",
+  "1.4.10": "layout", "1.4.11": "contrast", "1.4.12": "layout", "1.4.13": "keyboard",
+  "2.1.1": "keyboard", "2.1.2": "keyboard", "2.1.4": "keyboard",
+  "2.2.1": "motion", "2.2.2": "motion", "2.3.1": "motion", "2.3.3": "motion",
+  "2.4.1": "navigation", "2.4.2": "content", "2.4.3": "keyboard", "2.4.4": "content", "2.4.5": "navigation",
+  "2.4.6": "content", "2.4.7": "keyboard", "2.4.11": "keyboard",
+  "2.5.1": "pointer", "2.5.2": "pointer", "2.5.3": "names", "2.5.4": "pointer", "2.5.7": "pointer", "2.5.8": "target",
+  "3.1.1": "content", "3.1.2": "content",
+  "3.2.1": "keyboard", "3.2.2": "forms", "3.2.3": "navigation", "3.2.4": "navigation", "3.2.6": "navigation",
+  "3.3.1": "forms", "3.3.2": "names", "3.3.3": "forms", "3.3.4": "forms", "3.3.7": "forms", "3.3.8": "forms",
+  "4.1.2": "semantics", "4.1.3": "announce",
+};
+
+/** `a11y-audit/estimate-overrides.json`. */
+export interface EstimateOverrides {
+  qaPercent?: number;
+  /** Hours in one person's work week, for the "work weeks" figures (default 40). */
+  hoursPerWorkWeek?: number;
+  /** Change a fix type's hours: { "layout": { "first": [6, 12] } }. */
+  fixTypes?: Partial<Record<FixType, Partial<Pick<FixTypeEstimate, "first" | "each">>>>;
+  /** Put a rule under another fix type: { "rn-contrast": "layout" }. */
+  rules?: Record<string, FixType>;
+  /** Set one issue's hours (before QA) by F-ID: { "F-3A9C1E": 6 } or { "F-3A9C1E": [4, 8] }. */
+  issues?: Record<string, number | Hours>;
+}
+
+export const OVERRIDES_FILE = "estimate-overrides.json";
+
+/** The team the plan is packed for, as asked in the wizard. Saved so the next plan asks with the same defaults. */
+export interface SprintSettings {
+  sprintWeeks: number;
+  people: number;
+  /** Hours each person spends on remediation per week. */
+  hoursPerWeek: number;
+  /** YYYY-MM-DD the first sprint starts, or "" to number sprints without dates. */
+  startDate: string;
+}
+
+export const DEFAULT_SETTINGS: SprintSettings = { sprintWeeks: 2, people: 2, hoursPerWeek: 25, startDate: "" };
+export const SETTINGS_FILE = "sprint-settings.json";
+
+/** One unique issue to fix. */
+export interface PlanItem {
+  id: string;
+  title: string;
+  severity: Severity;
+  fixType: FixType;
+  wcag: string[];
+  /** Findings in the report it clears. */
+  findings: number;
+  /** Distinct places to change: code locations, elements, or pages. */
+  places: number;
+  /** Other screens/pages it showed up on that the same fix covers. */
+  repeats: number;
+  /** Where it is, for the PDF: "StyledModal.tsx", "3 pages". */
+  where: string;
+  /** Before QA. */
+  hours: Hours;
+  /** Including QA / retest. */
+  total: Hours;
+  /** Hours used to pack sprints: the midpoint of `total`. */
+  plan: number;
+  /** "estimate-overrides.json" when the hours were set by hand. */
+  overridden?: boolean;
+  /** Sprints it's worked in (more than one when it's bigger than a sprint). */
+  sprints: number[];
+}
+
+export interface Sprint {
+  n: number;
+  /** YYYY-MM-DD, when a start date was given. */
+  start?: string;
+  end?: string;
+  capacity: number;
+  /** Planned hours in this sprint (midpoints). */
+  planned: number;
+  items: Array<{ id: string; hours: number }>;
+  /** Findings whose issue is finished in this sprint. */
+  findingsCleared: number;
+  /** Failing criteria with no work left after this sprint. */
+  criteriaCleared: string[];
+}
+
+export interface CriterionPlan {
+  id: string;
+  name: string;
+  level: string;
+  findings: number;
+  issues: number;
+  /** Hours of the issues whose main criterion this is (so totals add up). */
+  hours: Hours;
+  /** The sprint it should stop failing in (after a retest). */
+  clearedIn: number;
+}
+
+export interface SprintPlan {
+  settings: SprintSettings;
+  qaPercent: number;
+  /** Hours in one person's work week, for converting hours to work weeks. */
+  hoursPerWorkWeek: number;
+  capacity: number;
+  items: PlanItem[];
+  sprints: Sprint[];
+  criteria: CriterionPlan[];
+  totals: { findings: number; issues: number; places: number; repeats: number; hours: Hours; plan: number; weeks: number; workWeeks: Hours; planWorkWeeks: number };
+  /** Fix types used, with the hours behind them, for the method table. */
+  fixTypes: Array<{ type: FixType; label: string; first: Hours; each: Hours; issues: number }>;
+}
+
+const RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+const round = (n: number, step = 0.5) => Math.round(n / step) * step;
+const add = (a: Hours, b: Hours): Hours => [a[0] + b[0], a[1] + b[1]];
+
+export function fixTypeOf(f: Pick<SummaryFinding, "rule" | "wcag">, overrides: EstimateOverrides = {}): FixType {
+  const rule = f.rule.replace(/^axe:|^lighthouse:/, "");
+  return overrides.rules?.[f.rule] ?? overrides.rules?.[rule] ?? RULE_FIX_TYPE[rule] ?? CRITERION_FIX_TYPE[f.wcag[0] ?? ""] ?? "investigate";
+}
+
+/**
+ * Places to change and repeats for one group of findings.
+ *   code scan    each line in each file is a place; screens beyond those files are repeats
+ *   web          each distinct element is a place (the same selector on many pages is one template fix)
+ *   component    a tester's component logs are one place
+ *   otherwise    each page or screen is a place
+ */
+function placesAndRepeats(group: SummaryFinding[]): { places: number; repeats: number; seenOn: number } {
+  const seenOn = new Set(group.flatMap((f) => f.pages)).size;
+  const files = new Map<string, { lines: number; pages: Set<string> }>();
+  const elements = new Map<string, Set<string>>();
+  const component = new Set<string>();
+  const loose = new Set<string>();
+  let hasComponent = false;
+  for (const f of group) {
+    if (f.location && f.codeLines) {
+      const file = f.location.split(":")[0]!;
+      const e = files.get(file) ?? { lines: 0, pages: new Set<string>() };
+      e.lines = Math.max(e.lines, f.codeLines);
+      for (const p of f.pages) e.pages.add(p);
+      files.set(file, e);
+    } else if (f.component) {
+      hasComponent = true;
+      for (const p of f.pages) component.add(p);
+    } else if (f.element) {
+      const pages = elements.get(f.element) ?? new Set<string>();
+      for (const p of f.pages) pages.add(p);
+      elements.set(f.element, pages);
+    } else for (const p of f.pages) loose.add(p);
+  }
+  const places = Math.max(1, [...files.values()].reduce((n, e) => n + e.lines, 0) + elements.size + loose.size + (hasComponent ? 1 : 0));
+  // One fix covers every screen that renders the file, element or component: each screen after the first is a repeat to check.
+  const extra = (pages: Set<string>) => Math.max(0, pages.size - 1);
+  const repeats = [...files.values()].reduce((n, e) => n + extra(e.pages), 0) + [...elements.values()].reduce((n, p) => n + extra(p), 0) + extra(component);
+  return { places, repeats, seenOn };
+}
+
+function whereText(group: SummaryFinding[], noun: string, seenOn: number): string {
+  const files = [...new Set(group.filter((f) => f.location).map((f) => f.location!.split(":")[0]!.split("/").at(-1)!))];
+  const component = group.find((f) => f.component)?.component;
+  const lead = component ? `'${component}' component` : files.length ? (files.length > 2 ? `${files.slice(0, 2).join(", ")} + ${files.length - 2} more` : files.join(", ")) : "";
+  const on = seenOn > 0 ? `${seenOn} ${noun}${seenOn === 1 ? "" : "s"}` : "";
+  return [lead, on].filter(Boolean).join(" · ") || "App-wide";
+}
+
+/** One plan item per finding group (F-ID), highest severity first, then the most findings cleared per hour. */
+export function planItems(data: Pick<SummaryData, "findings" | "pageNoun">, overrides: EstimateOverrides = {}, qaPercent = DEFAULT_QA_PERCENT): PlanItem[] {
+  const groups = new Map<string, SummaryFinding[]>();
+  for (const f of data.findings) {
+    const id = f.id ?? f.group;
+    groups.set(id, [...(groups.get(id) ?? []), f]);
+  }
+  const items: PlanItem[] = [];
+  for (const [id, group] of groups) {
+    const lead = group[0]!;
+    const severity = group.reduce<Severity>((s, f) => (RANK[f.severity] < RANK[s] ? f.severity : s), lead.severity);
+    const wcag = [...new Set(group.flatMap((f) => f.wcag))];
+    const fixType = fixTypeOf({ rule: lead.rule, wcag: lead.wcag.length ? lead.wcag : wcag }, overrides);
+    const est = { ...FIX_TYPES[fixType], ...overrides.fixTypes?.[fixType] };
+    const { places, repeats, seenOn } = placesAndRepeats(group);
+    const set = overrides.issues?.[id];
+    const hours: Hours =
+      set !== undefined
+        ? typeof set === "number"
+          ? [set, set]
+          : set
+        : [0, 1].map((i) => est.first[i]! + est.each[i]! * (places - 1) + VERIFY_EACH[i]! * repeats) as Hours;
+    const total = hours.map((h) => round(h * (1 + qaPercent / 100), 0.25)) as Hours;
+    items.push({
+      id,
+      title: lead.component ? `'${lead.component}' component` : lead.title,
+      severity,
+      fixType,
+      wcag,
+      findings: group.length,
+      places,
+      repeats,
+      where: whereText(group, data.pageNoun ?? "page", seenOn),
+      hours: hours.map((h) => round(h, 0.25)) as Hours,
+      total,
+      plan: round((total[0] + total[1]) / 2, 0.25),
+      ...(set !== undefined ? { overridden: true } : {}),
+      sprints: [],
+    });
+  }
+  return items.sort((a, b) => RANK[a.severity] - RANK[b.severity] || b.findings / b.plan - a.findings / a.plan || a.id.localeCompare(b.id));
+}
+
+const addDays = (date: string, days: number) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Pack items into sprints in priority order. Each goes in the earliest sprint with
+ * room (so a small item can fill a gap a bigger, more urgent one left); an item
+ * bigger than a whole sprint starts in the next empty one and runs on.
+ */
+export function packSprints(items: PlanItem[], settings: SprintSettings): Sprint[] {
+  const capacity = settings.people * settings.hoursPerWeek * settings.sprintWeeks;
+  const used: number[] = [];
+  const sprintItems: Array<Array<{ id: string; hours: number }>> = [];
+  const ensure = (i: number) => {
+    while (used.length <= i) {
+      used.push(0);
+      sprintItems.push([]);
+    }
+  };
+  for (const item of items) {
+    item.sprints = [];
+    if (item.plan <= capacity) {
+      let i = 0;
+      for (; ; i++) {
+        ensure(i);
+        if (used[i]! + item.plan <= capacity + 1e-9) break;
+      }
+      used[i]! += item.plan;
+      sprintItems[i]!.push({ id: item.id, hours: item.plan });
+      item.sprints.push(i + 1);
+      continue;
+    }
+    let i = 0;
+    for (; ; i++) {
+      ensure(i);
+      if (used[i] === 0) break;
+    }
+    for (let left = item.plan; left > 1e-9; i++) {
+      ensure(i);
+      const h = Math.min(capacity, left);
+      used[i]! += h;
+      sprintItems[i]!.push({ id: item.id, hours: round(h, 0.25) });
+      item.sprints.push(i + 1);
+      left -= h;
+    }
+  }
+  const lastSprint = new Map(items.map((it) => [it.id, Math.max(...it.sprints)]));
+  return used.map((planned, i) => {
+    const n = i + 1;
+    const done = items.filter((it) => lastSprint.get(it.id) === n);
+    return {
+      n,
+      ...(settings.startDate
+        ? { start: addDays(settings.startDate, i * settings.sprintWeeks * 7), end: addDays(settings.startDate, (i + 1) * settings.sprintWeeks * 7 - 3) }
+        : {}),
+      capacity,
+      planned: round(planned, 0.25),
+      items: sprintItems[i]!,
+      findingsCleared: done.reduce((s, it) => s + it.findings, 0),
+      criteriaCleared: [],
+    };
+  });
+}
+
+/** Hours as one person's work weeks, to the nearest half week. */
+export const workWeeks = (hours: number, perWeek = DEFAULT_HOURS_PER_WORK_WEEK) => Math.round((hours / perWeek) * 2) / 2;
+
+const byId = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+export function buildSprintPlan(
+  data: Pick<SummaryData, "findings" | "pageNoun" | "criteriaResults">,
+  settings: SprintSettings,
+  overrides: EstimateOverrides = {},
+): SprintPlan {
+  const qaPercent = overrides.qaPercent ?? DEFAULT_QA_PERCENT;
+  const hoursPerWorkWeek = overrides.hoursPerWorkWeek ?? DEFAULT_HOURS_PER_WORK_WEEK;
+  const items = planItems(data, overrides, qaPercent);
+  const sprints = packSprints(items, settings);
+  const capacity = settings.people * settings.hoursPerWeek * settings.sprintWeeks;
+
+  // Failing criteria: any criterion with a finding fails, plus any the coverage results mark failed.
+  const failing = [
+    ...new Set([
+      ...items.flatMap((it) => it.wcag),
+      ...Object.entries(data.criteriaResults ?? {}).filter(([, r]) => r.result === "fail").map(([id]) => id),
+    ]),
+  ];
+  const criteria: CriterionPlan[] = failing.sort(byId).map((id) => {
+    const on = items.filter((it) => it.wcag.includes(id));
+    const main = on.filter((it) => it.wcag[0] === id);
+    const clearedIn = on.length ? Math.max(...on.flatMap((it) => it.sprints)) : 0;
+    return {
+      id,
+      name: WCAG[id]?.name ?? "",
+      level: WCAG[id]?.level ?? "",
+      findings: on.reduce((n, it) => n + it.findings, 0),
+      issues: on.length,
+      hours: main.reduce<Hours>((h, it) => add(h, it.total), [0, 0]),
+      clearedIn,
+    };
+  });
+  for (const c of criteria) if (c.clearedIn) sprints[c.clearedIn - 1]?.criteriaCleared.push(c.id);
+
+  const used = [...new Set(items.map((it) => it.fixType))];
+  const hoursTotal: Hours = [Math.ceil(items.reduce((n, it) => n + it.total[0], 0)), Math.ceil(items.reduce((n, it) => n + it.total[1], 0))];
+  const planTotal = round(items.reduce((n, it) => n + it.plan, 0), 0.5);
+  return {
+    settings,
+    qaPercent,
+    hoursPerWorkWeek,
+    capacity,
+    items,
+    sprints,
+    criteria,
+    totals: {
+      findings: items.reduce((n, it) => n + it.findings, 0),
+      issues: items.length,
+      places: items.reduce((n, it) => n + it.places, 0),
+      repeats: items.reduce((n, it) => n + it.repeats, 0),
+      hours: hoursTotal,
+      plan: planTotal,
+      weeks: sprints.length * settings.sprintWeeks,
+      workWeeks: hoursTotal.map((x) => workWeeks(x, hoursPerWorkWeek)) as Hours,
+      planWorkWeeks: workWeeks(planTotal, hoursPerWorkWeek),
+    },
+    fixTypes: (Object.keys(FIX_TYPES) as FixType[])
+      .filter((t) => used.includes(t))
+      .map((t) => {
+        const est = { ...FIX_TYPES[t], ...overrides.fixTypes?.[t] };
+        return { type: t, label: est.label, first: est.first, each: est.each, issues: items.filter((it) => it.fixType === t).length };
+      }),
+  };
+}
+
+/** The renderer's input (assets/pdf/sprint-plan.mjs). */
+export interface SprintPlanData {
+  title: string;
+  generated: string;
+  targetLevel: string;
+  scope: string;
+  pageNoun: string;
+  preparedBy: string;
+  build?: string;
+  verifyEach: Hours;
+  plan: SprintPlan;
+}
+
+export function sprintPlanData(summary: SummaryData, plan: SprintPlan, now = new Date()): SprintPlanData {
+  return {
+    title: summary.title,
+    generated: now.toISOString(),
+    targetLevel: summary.targetLevel,
+    scope: summary.scope,
+    pageNoun: summary.pageNoun,
+    preparedBy: summary.preparedBy,
+    ...(summary.build ? { build: summary.build } : {}),
+    verifyEach: VERIFY_EACH,
+    plan,
+  };
+}
+
+export function sprintPlanPdfName(date = new Date()): string {
+  return `a11y-sprint-plan-${date.toISOString().slice(0, 10)}.pdf`;
+}
+
+const FIX_TYPE_NAMES = Object.keys(FIX_TYPES);
+const isHours = (v: unknown): v is Hours => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && n >= 0) && v[0] <= v[1];
+
+/** Read estimate-overrides.json. Throws with every problem listed when it's malformed. */
+export function loadEstimateOverrides(auditDir: string): EstimateOverrides {
+  const path = join(auditDir, OVERRIDES_FILE);
+  if (!existsSync(path)) return {};
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf8"));
+  } catch (err) {
+    throw new Error(`${path} isn't valid JSON: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const o = (raw ?? {}) as EstimateOverrides;
+  const problems: string[] = [];
+  if (o.qaPercent !== undefined && !(typeof o.qaPercent === "number" && o.qaPercent >= 0)) problems.push("qaPercent must be a number ≥ 0");
+  if (o.hoursPerWorkWeek !== undefined && !(typeof o.hoursPerWorkWeek === "number" && o.hoursPerWorkWeek > 0)) problems.push("hoursPerWorkWeek must be a number above 0");
+  for (const [type, est] of Object.entries(o.fixTypes ?? {})) {
+    if (!FIX_TYPE_NAMES.includes(type)) problems.push(`fixTypes.${type}: not a fix type (${FIX_TYPE_NAMES.join(", ")})`);
+    for (const key of ["first", "each"] as const) if (est?.[key] !== undefined && !isHours(est[key])) problems.push(`fixTypes.${type}.${key} must be [low, high] hours`);
+  }
+  for (const [rule, type] of Object.entries(o.rules ?? {})) if (!FIX_TYPE_NAMES.includes(type)) problems.push(`rules.${rule}: "${type}" isn't a fix type (${FIX_TYPE_NAMES.join(", ")})`);
+  for (const [id, h] of Object.entries(o.issues ?? {})) if (!(typeof h === "number" ? h >= 0 : isHours(h))) problems.push(`issues.${id} must be hours, or [low, high] hours`);
+  if (problems.length) throw new Error(`${path} has problems:\n${problems.map((p) => `  • ${p}`).join("\n")}`);
+  return o;
+}
+
+export function loadSprintSettings(auditDir: string): SprintSettings {
+  const path = join(auditDir, SETTINGS_FILE);
+  if (!existsSync(path)) return { ...DEFAULT_SETTINGS };
+  try {
+    return { ...DEFAULT_SETTINGS, ...(JSON.parse(readFileSync(path, "utf8")) as Partial<SprintSettings>) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSprintSettings(auditDir: string, settings: SprintSettings): void {
+  writeFileSync(join(auditDir, SETTINGS_FILE), JSON.stringify(settings, null, 2) + "\n", "utf8");
+}
+
+const h = (n: number) => `${(Math.round(n * 100) / 100).toLocaleString("en-US")}h`;
+export const weeksText = (n: number, unit = true) => `${n}${unit ? ` work week${n === 1 ? "" : "s"}` : ""}`;
+export const hoursText = (r: Hours) => (r[0] === r[1] ? h(r[0]) : `${h(r[0])}–${h(r[1])}`);
+
+/** A few lines for the terminal. */
+export function sprintPlanConsole(plan: SprintPlan): string[] {
+  const t = plan.totals;
+  return [
+    `${t.findings} findings → ${t.issues} unique issue${t.issues === 1 ? "" : "s"} (${t.places} place${t.places === 1 ? "" : "s"} to change, ${t.repeats} repeat${t.repeats === 1 ? "" : "s"} covered by shared fixes)`,
+    `Estimate: ${h(t.plan)} planned (≈ ${weeksText(t.planWorkWeeks)} at ${h(plan.hoursPerWorkWeek)}/week) · range ${hoursText(t.hours)} (${weeksText(t.workWeeks[0], false)}–${weeksText(t.workWeeks[1])}) · includes ${plan.qaPercent}% QA/retest`,
+    `${plan.sprints.length} sprint${plan.sprints.length === 1 ? "" : "s"} of ${plan.settings.sprintWeeks} week${plan.settings.sprintWeeks === 1 ? "" : "s"} at ${h(plan.capacity)} each (${plan.settings.people} × ${h(plan.settings.hoursPerWeek)}/week)`,
+    ...plan.sprints.map(
+      (s) =>
+        `  Sprint ${s.n}${s.start ? ` (${s.start} → ${s.end})` : ""}: ${s.items.length} issue${s.items.length === 1 ? "" : "s"}, ${h(s.planned)} of ${h(s.capacity)}${s.criteriaCleared.length ? ` · criteria cleared: ${s.criteriaCleared.join(", ")}` : ""}`,
+    ),
+  ];
+}

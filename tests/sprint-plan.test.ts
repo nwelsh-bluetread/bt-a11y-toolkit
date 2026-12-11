@@ -1,0 +1,240 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { findingsToAssessment } from "../src/audit.js";
+import { buildSummaryData, sprintPlanRendererPath, type SummaryFinding } from "../src/pdf/summary.js";
+import type { Finding } from "../src/types.js";
+import { wcag } from "../src/wcag.js";
+import { emptyChecklist } from "../src/wizard/checklist-md.js";
+import { runWizard, type WizardDeps } from "../src/wizard/index.js";
+import type { Choice, Prompter } from "../src/wizard/prompts.js";
+import { newSession, saveSession } from "../src/wizard/session.js";
+import {
+  buildSprintPlan,
+  FIX_TYPES,
+  loadEstimateOverrides,
+  packSprints,
+  planItems,
+  VERIFY_EACH,
+  workWeeks,
+  type PlanItem,
+  type SprintPlanData,
+  type SprintSettings,
+} from "../src/wizard/sprint-plan.js";
+
+const { renderSprintPlan } = (await import(sprintPlanRendererPath())) as { renderSprintPlan: (data: unknown) => string };
+
+const screens = ["Login", "Inbox", "Profile", "Settings"];
+const session = newSession(
+  { name: "Acme App", type: "mobile", targets: ["ios", "android"], targetLevel: "AA" },
+  screens.map((name) => ({ name, kind: "mobile" as const, file: `src/${name}.tsx`, files: [`src/${name}.tsx`, "src/StyledModal.tsx"], features: [] })),
+);
+
+const findings: Finding[] = [
+  // A shared component on all 4 screens, 2 lines to change.
+  {
+    ruleId: "rn-control-name",
+    title: "Touchable has no accessible name (2×) — src/StyledModal.tsx",
+    description: "No name.",
+    severity: "high",
+    wcag: wcag("4.1.2", "1.1.1"),
+    platforms: ["ios", "android"],
+    source: "rn-code-scan",
+    evidence: { file: "src/StyledModal.tsx", lines: [10, 22] },
+  },
+  {
+    ruleId: "manual:accessible-auth",
+    title: "Password field blocks paste",
+    description: "Password field blocks paste",
+    severity: "critical",
+    wcag: wcag("3.3.8"),
+    platforms: ["ios", "android"],
+    source: "manual",
+    nodeId: "Login",
+    evidence: { screen: "Login" },
+  },
+  {
+    ruleId: "rn-font-scaling",
+    title: "Font scaling disabled — src/Inbox.tsx",
+    description: "allowFontScaling={false}",
+    severity: "critical",
+    wcag: wcag("1.4.4"),
+    platforms: ["ios", "android"],
+    source: "rn-code-scan",
+    evidence: { file: "src/Inbox.tsx", lines: [5] },
+  },
+];
+const data = buildSummaryData(session, findingsToAssessment(findings, { platforms: ["ios", "android"], targetLevel: "AA" }), emptyChecklist());
+const settings: SprintSettings = { sprintWeeks: 2, people: 1, hoursPerWeek: 10, startDate: "2027-01-04" };
+
+describe("planItems", () => {
+  const items = planItems(data, {}, 0);
+  const modal = items.find((i) => i.title.startsWith("Touchable"))!;
+
+  it("counts a shared component once: its code lines are places, the other screens are repeats", () => {
+    expect(modal).toMatchObject({ fixType: "names", places: 2, repeats: 3, findings: 1 });
+    const f = FIX_TYPES.names;
+    expect(modal.hours).toEqual([0, 1].map((i) => Math.round((f.first[i]! + f.each[i]! + VERIFY_EACH[i]! * 3) * 4) / 4));
+  });
+
+  it("puts rules under their fix type, ahead of their criterion's", () => {
+    expect(items.find((i) => i.wcag.includes("1.4.4"))!.fixType).toBe("layout");
+    expect(items.find((i) => i.wcag.includes("3.3.8"))!.fixType).toBe("forms");
+  });
+
+  it("orders by severity first", () => {
+    expect(items.map((i) => i.severity)).toEqual(["critical", "critical", "high"]);
+  });
+
+  it("treats one selector on many pages as one template fix", () => {
+    const web: SummaryFinding[] = ["/a", "/b", "/c"].map((page) => ({
+      id: "F-1",
+      title: "Button has no name",
+      group: "button-name",
+      rule: "button-name",
+      severity: "high",
+      reportedBy: "axe",
+      wcag: ["4.1.2"],
+      pages: [page],
+      element: "#nav .menu",
+      description: "",
+    }));
+    expect(planItems({ findings: web, pageNoun: "page" }, {}, 0)[0]).toMatchObject({ places: 1, repeats: 2, findings: 3, fixType: "names" });
+  });
+
+  it("adds QA on top and applies hand-set hours by F-ID", () => {
+    const withQa = planItems(data, { issues: { [modal.id]: 4 } }, 50).find((i) => i.id === modal.id)!;
+    expect(withQa).toMatchObject({ hours: [4, 4], total: [6, 6], plan: 6, overridden: true });
+  });
+});
+
+describe("packSprints", () => {
+  const item = (id: string, plan: number, severity: PlanItem["severity"] = "high"): PlanItem => ({
+    id, title: id, severity, fixType: "names", wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", hours: [plan, plan], total: [plan, plan], plan, sprints: [],
+  });
+
+  it("fills sprints in order, lets smaller items use leftover room, and runs oversize items across sprints", () => {
+    const items = [item("A", 15), item("B", 10), item("C", 4), item("D", 50)];
+    const sprints = packSprints(items, settings); // 20h each
+    expect(sprints.map((s) => s.items.map((x) => x.id))).toEqual([["A", "C"], ["B"], ["D"], ["D"], ["D"]]);
+    expect(items.find((i) => i.id === "D")!.sprints).toEqual([3, 4, 5]);
+    expect(sprints.map((s) => s.planned)).toEqual([19, 10, 20, 20, 10]);
+    expect(sprints[0]).toMatchObject({ start: "2027-01-04", end: "2027-01-15", capacity: 20 });
+    expect(sprints[1]!.start).toBe("2027-01-18");
+  });
+});
+
+describe("buildSprintPlan", () => {
+  const plan = buildSprintPlan(data, settings);
+
+  it("lists every failing criterion with the sprint it clears in", () => {
+    const ids = plan.criteria.map((c) => c.id);
+    expect(ids).toEqual(expect.arrayContaining(["1.1.1", "1.4.4", "3.3.8", "4.1.2"]));
+    for (const c of plan.criteria) expect(c.clearedIn).toBeGreaterThan(0);
+    const cleared = plan.sprints.flatMap((s) => s.criteriaCleared).sort();
+    expect(cleared).toEqual([...ids].sort());
+  });
+
+  it("attributes each issue's hours to one criterion, so they add up to the total", () => {
+    const sum = plan.criteria.reduce((n, c) => n + c.hours[1], 0);
+    expect(sum).toBeCloseTo(plan.items.reduce((n, i) => n + i.total[1], 0));
+    expect(plan.totals).toMatchObject({ findings: 3, issues: 3, repeats: 3 });
+  });
+
+  it("converts hours to 40-hour work weeks, to the nearest half week", () => {
+    expect(workWeeks(552)).toBe(14);
+    expect(workWeeks(1356)).toBe(34);
+    expect(workWeeks(954)).toBe(24);
+    expect(workWeeks(70)).toBe(2);
+    expect(plan.hoursPerWorkWeek).toBe(40);
+    expect(plan.totals.workWeeks).toEqual(plan.totals.hours.map((x) => workWeeks(x)));
+    expect(buildSprintPlan(data, settings, { hoursPerWorkWeek: 32 }).totals.planWorkWeeks).toBe(workWeeks(plan.totals.plan, 32));
+  });
+
+  it("keeps a big estimate inside its tile: planned hours as the headline, shrunk when long, weeks beside it", () => {
+    const big = structuredClone(plan);
+    Object.assign(big.totals, { hours: [552, 1356], plan: 954, workWeeks: [14, 34], planWorkWeeks: 24 });
+    const html = renderSprintPlan({ title: "Acme", generated: "2026-12-11T00:00:00Z", targetLevel: "AA", scope: "x", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan: big });
+    expect(html).toContain('<strong style="font-size:34pt">954h</strong>');
+    expect(html).toContain("≈ 24 work weeks");
+    expect(html).toContain("552h–1,356h</strong> (14–34 work weeks)");
+    Object.assign(big.totals, { plan: 12345.6 });
+    expect(renderSprintPlan({ title: "Acme", generated: "2026-12-11T00:00:00Z", targetLevel: "AA", scope: "x", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan: big })).toContain('font-size:28pt">12,346h<');
+  });
+
+  it("renders a client PDF page with the roadmap, criteria and per-issue tables", () => {
+    const html = renderSprintPlan({ title: "Acme App", generated: "2026-12-11T00:00:00Z", targetLevel: "AA", scope: "4 screens", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan } satisfies SprintPlanData);
+    expect(html).toContain("Sprint <em>roadmap</em>");
+    expect(html).toContain("3.3.8 Accessible Authentication (Minimum)");
+    expect(html).toContain(plan.items[0]!.id);
+    expect(html).toContain("January 4, 2027");
+  });
+});
+
+describe("estimate-overrides.json", () => {
+  let dir: string;
+  beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "sprint-"))));
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("is optional, and lists every problem when it's wrong", () => {
+    expect(loadEstimateOverrides(dir)).toEqual({});
+    writeFileSync(join(dir, "estimate-overrides.json"), JSON.stringify({ qaPercent: -1, rules: { x: "nope" }, fixTypes: { layout: { first: [9, 3] } } }));
+    expect(() => loadEstimateOverrides(dir)).toThrow(/qaPercent[\s\S]*fixTypes\.layout\.first[\s\S]*rules\.x/);
+  });
+});
+
+describe("wizard: Plan remediation sprints", () => {
+  let cwd: string;
+  beforeEach(() => (cwd = mkdtempSync(join(tmpdir(), "sprint-wiz-"))));
+  afterEach(() => rmSync(cwd, { recursive: true, force: true }));
+
+  it("asks for the team, remembers it, and builds the plan data and PDF", async () => {
+    const s = structuredClone(session);
+    s.automated.push({ tool: "rn-code-scan", targets: ["ios", "android"], ranAt: "2026-12-01T00:00:00Z", findings: findings.filter((f) => f.source !== "manual") });
+    saveSession(cwd, s);
+    mkdirSync(join(cwd, "a11y-audit"), { recursive: true });
+    writeFileSync(join(cwd, "a11y-audit", "checklist.md"), "");
+
+    const answers: Array<[RegExp, unknown]> = [
+      [/What would you like to do/, (c: Choice<unknown>[]) => (expect(c.map((x) => x.value)).toContain("sprints"), "sprints")],
+      [/Sprint length/, "1"],
+      [/People/, "3"],
+      [/Hours each person/, "20"],
+      [/First sprint starts/, ""],
+    ];
+    const asked: string[] = [];
+    const respond = (m: string, c?: Choice<unknown>[]) => {
+      asked.push(m);
+      const a = answers.find(([re]) => re.test(m));
+      if (!a) throw new Error(`Unscripted prompt: ${m}`);
+      return typeof a[1] === "function" ? (a[1] as (c?: Choice<unknown>[]) => unknown)(c) : a[1];
+    };
+    const prompter: Prompter = {
+      select: async (m, c) => respond(m, c as Choice<unknown>[]) as never,
+      checkbox: async (m, c) => respond(m, c as Choice<unknown>[]) as never,
+      input: async (m) => respond(m) as string,
+      confirm: async (m) => respond(m) as boolean,
+    };
+    const built: string[] = [];
+    const output: string[] = [];
+    const fail = async (): Promise<never> => {
+      throw new Error("should not run");
+    };
+    const deps: WizardDeps = {
+      prompter, cwd, out: (t) => output.push(t), resolveUrls: async () => [], scanAxe: fail, scanLighthouse: fail, scanCode: fail, discoverScreens: fail,
+      hasModule: async () => true, runCommand: async () => 0,
+      buildSprintPlanPdf: async (dataPath, pdfPath) => (built.push(dataPath, pdfPath), true),
+    };
+    await runWizard(deps);
+
+    const dir = join(cwd, "a11y-audit");
+    expect(JSON.parse(readFileSync(join(dir, "sprint-settings.json"), "utf8"))).toEqual({ sprintWeeks: 1, people: 3, hoursPerWeek: 20, startDate: "" });
+    const written = JSON.parse(readFileSync(join(dir, "a11y-sprint-plan.json"), "utf8")) as SprintPlanData;
+    expect(written.plan.capacity).toBe(60);
+    expect(written.plan.totals.issues).toBe(2);
+    expect(built[1]).toMatch(/a11y-sprint-plan-\d{4}-\d{2}-\d{2}\.pdf$/);
+    expect(output.join("\n")).toMatch(/2 findings → 2 unique issues/);
+    expect(existsSync(join(dir, "estimate-overrides.json"))).toBe(false);
+  });
+});

@@ -41,6 +41,8 @@ export interface SummaryFinding {
   wcag: string[];
   pages: string[];
   location?: string;
+  /** Code-scan findings: how many lines in `location`'s file have the problem (the location text stops listing at 10). */
+  codeLines?: number;
   element?: string;
   /** The component a tester logged the issue in. All logs for one component are one group. */
   component?: string;
@@ -403,7 +405,7 @@ function toSummaryFinding(f: Finding, screens: ScreenInfo[], targets: AuditTarge
     reportedBy: REPORTED_BY[f.source ?? ""] ?? f.source ?? "manual",
     wcag: f.wcag.map((c) => c.id),
     pages: where,
-    ...(file ? { location: `${file}${lines.length ? `:${lines.slice(0, 10).join(", ")}${lines.length > 10 ? ", …" : ""}` : ""}` } : {}),
+    ...(file ? { location: `${file}${lines.length ? `:${lines.slice(0, 10).join(", ")}${lines.length > 10 ? ", …" : ""}` : ""}`, codeLines: lines.length || 1 } : {}),
     ...((page || f.source === "browserstack") && f.nodeId && f.nodeId !== page ? { element: f.nodeId } : {}),
     ...(component ? { component } : {}),
     description: f.description || title,
@@ -554,15 +556,20 @@ export function rendererPath(): string {
   return join(dirname(fileURLToPath(import.meta.url)), "..", "..", "assets", "pdf", "render.mjs");
 }
 
+/** Path to the sprint plan renderer, next to the summary's. */
+export function sprintPlanRendererPath(): string {
+  return join(dirname(rendererPath()), "sprint-plan.mjs");
+}
+
 /**
- * Render the PDF. Pass `pdfuaPython` (a Python with pikepdf) to apply the
+ * Render the PDF (the summary, or another renderer such as the sprint plan's). Pass `pdfuaPython` (a Python with pikepdf) to apply the
  * PDF/UA-1 fix-up. Resolves with the renderer's output; rejects with a
  * readable message when Chrome isn't available or rendering fails.
  */
-export function renderSummaryPdf(jsonPath: string, pdfPath: string, pdfuaPython?: string): Promise<string> {
+export function renderSummaryPdf(jsonPath: string, pdfPath: string, pdfuaPython?: string, renderer = rendererPath()): Promise<string> {
   const env = pdfuaPython ? { ...process.env, PDFUA_PYTHON: pdfuaPython } : process.env;
   return new Promise((resolve, reject) => {
-    execFile(process.execPath, [rendererPath(), jsonPath, pdfPath], { timeout: 120_000, env }, (err, stdout, stderr) => {
+    execFile(process.execPath, [renderer, jsonPath, pdfPath], { timeout: 120_000, env }, (err, stdout, stderr) => {
       if (err) {
         // The renderer exits with code 2 when it can't find Chrome.
         const missingChrome = (err as { code?: unknown }).code === 2 || /No Chrome/.test(stderr);

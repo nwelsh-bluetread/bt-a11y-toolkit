@@ -32,6 +32,18 @@ import { findingOnSection, planChecklist, renderChecklist, renderScanDetails, wi
 import { browserStackStep, findBrowserStackCsvs } from "./browserstack.js";
 import { newRetest, readRetest, RETEST_LABEL, retestPath, saveRetest, type Retest, type RetestResult } from "./retest.js";
 import { applyReviews } from "./review.js";
+import {
+  buildSprintPlan,
+  loadEstimateOverrides,
+  loadSprintSettings,
+  OVERRIDES_FILE,
+  saveSprintSettings,
+  sprintPlanConsole,
+  sprintPlanData,
+  sprintPlanPdfName,
+  type EstimateOverrides,
+  type SprintSettings,
+} from "./sprint-plan.js";
 import type { Prompter } from "./prompts.js";
 import { SCANNERS, WEB_CHECKED, webScannersToRun, type ScannerId } from "./web-scanners.js";
 import {
@@ -73,6 +85,8 @@ export interface WizardDeps {
   runCommand: (cmd: string, args: string[]) => Promise<number>;
   /** Render a summary JSON to a PDF (quick scan); resolves to whether a PDF was written. */
   buildPdf?: (dataPath: string, pdfPath: string) => Promise<boolean>;
+  /** Render a sprint plan JSON to its client PDF; resolves to whether a PDF was written. */
+  buildSprintPlanPdf?: (dataPath: string, pdfPath: string) => Promise<boolean>;
   /** Run `bt-a11y sr <args>` (VoiceOver, macOS only); resolves to the exit code. Absent where it can't run. */
   runScreenReader?: (args: string[]) => Promise<number>;
   /** Milliseconds clock for the run timers (tests pass a fake one). Defaults to Date.now. */
@@ -102,6 +116,11 @@ export async function runWizard(deps: WizardDeps): Promise<void> {
             value: "retest",
             description: "Record each finding as resolved, persisted, or not tested on a new build. Adds a Retest section to the PDF",
           },
+          {
+            name: "Plan remediation sprints (optional)",
+            value: "sprints",
+            description: "Hours per unique issue (repeats counted once) packed into sprints for your team, with when each failing criterion clears. Builds a client PDF",
+          },
         ]
       : [{ name: "Full audit", value: "new", description: "Automated scans, then a per-screen manual checklist and report" }]),
     { name: "Quick scan of one web page", value: "quick", description: "Automated checks only (axe + Lighthouse) and a summary PDF. Doesn't touch the full audit" },
@@ -126,6 +145,10 @@ export async function runWizard(deps: WizardDeps): Promise<void> {
   }
   if (action === "retest" && session) {
     await retestFlow(deps, session);
+    return;
+  }
+  if (action === "sprints" && session) {
+    await sprintPlanFlow(deps, session);
     return;
   }
   if (action === "new") session = undefined;
@@ -264,6 +287,66 @@ async function retestFlow(deps: WizardDeps, session: AuditSession): Promise<void
       ? `${left} finding${left === 1 ? "" : "s"} still to record. Choose "Retest findings" again to finish; the PDF waits until then.`
       : `Next: update the checklist for what you retested, then run ${bold("npx bt-a11y report")}. The PDF gets a Retest section.`,
   );
+}
+
+/**
+ * A high-level remediation plan from the findings as they stand: hours per unique issue,
+ * packed into sprints for the team's capacity (asked, then remembered), as a client PDF.
+ */
+async function sprintPlanFlow(deps: WizardDeps, session: AuditSession): Promise<void> {
+  const { prompter: p, cwd, out } = deps;
+  const dir = join(cwd, SESSION_DIR);
+  let overrides: EstimateOverrides;
+  try {
+    overrides = loadEstimateOverrides(dir);
+  } catch (err) {
+    out(err instanceof Error ? err.message : String(err));
+    out(`Fix ${OVERRIDES_FILE}, or delete it to use the built-in estimates.`);
+    return;
+  }
+  // The findings as they stand now, the same way the report counts them.
+  const checklist = loadChecklist(cwd, session.screens.map((s) => s.name));
+  const reported = applyReviews(session, checklist).session;
+  const data = buildSummaryData(reported, buildSessionAssessment(reported, checklist), checklist, {}, new Date(), loadReportInfo(dir).info);
+  if (!data.findings.length) {
+    out("There are no findings to plan. Fill in the checklist and run npx bt-a11y report first.");
+    return;
+  }
+
+  const saved = loadSprintSettings(dir);
+  out(dim("Sprints are packed for the team's capacity. Answers are remembered for next time."));
+  const positive = (whole: boolean) => (v: string) => {
+    const n = Number(v.trim());
+    return Number.isFinite(n) && n > 0 && (!whole || Number.isInteger(n)) ? true : `Enter a ${whole ? "whole " : ""}number above 0`;
+  };
+  const sprintWeeks = Number(await p.input("Sprint length (weeks):", { default: String(saved.sprintWeeks), required: true, validate: positive(true) }));
+  const people = Number(await p.input("People working on remediation (developers + QA):", { default: String(saved.people), required: true, validate: positive(true) }));
+  const hoursPerWeek = Number(
+    await p.input("Hours each person spends on remediation per week:", { default: String(saved.hoursPerWeek), required: true, validate: positive(false) }),
+  );
+  const startDate = (
+    await p.input("First sprint starts (YYYY-MM-DD, Enter to leave dates out):", {
+      default: saved.startDate,
+      validate: (v) => (!v.trim() || (/^\d{4}-\d{2}-\d{2}$/.test(v.trim()) && !Number.isNaN(Date.parse(`${v.trim()}T00:00:00Z`))) ? true : "Use a date like 2027-01-04, or leave it empty"),
+    })
+  ).trim();
+  const settings: SprintSettings = { sprintWeeks, people, hoursPerWeek, startDate };
+  saveSprintSettings(dir, settings);
+
+  const plan = buildSprintPlan(data, settings, overrides);
+  out("");
+  for (const line of sprintPlanConsole(plan)) out(line);
+
+  const now = new Date();
+  const dataPath = join(dir, "a11y-sprint-plan.json");
+  writeFileSync(dataPath, JSON.stringify(sprintPlanData(data, plan, now), null, 2) + "\n", "utf8");
+  out("");
+  out(green(`✓ Sprint plan data: ${dataPath}`));
+  if (deps.buildSprintPlanPdf) {
+    const pdfPath = join(dir, sprintPlanPdfName(now));
+    if (await deps.buildSprintPlanPdf(dataPath, pdfPath)) out(green(`✓ Sprint plan PDF: ${pdfPath}`));
+  }
+  out(dim(`Adjust the estimates in ${join(dir, OVERRIDES_FILE)} (hours per fix type, a rule's fix type, or one issue's hours by F-ID), then run this again.`));
 }
 
 async function signInStep(deps: WizardDeps, session: AuditSession): Promise<void> {

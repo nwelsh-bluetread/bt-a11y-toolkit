@@ -511,6 +511,10 @@ async function runStartCommand(): Promise<void> {
       out: (text) => process.stdout.write(text + "\n"),
       resolveUrls: lighthouseRunner.resolveUrls,
       ...webScanDeps(cwd),
+      buildSprintPlanPdf: async (dataPath, pdfPath) => {
+        const { sprintPlanRendererPath } = await import("./pdf/summary.js");
+        return buildPdf(dataPath, pdfPath, { label: "sprint plan", renderer: sprintPlanRendererPath() });
+      },
       scanCode: async (root, level, platforms) => {
         const { scanReactNative } = await import("./code-scan/react-native.js");
         return scanReactNative(root, { targetLevel: level, platforms });
@@ -888,10 +892,10 @@ async function runReportCommand(args: ParsedArgs): Promise<void> {
 }
 
 /** Render a summary JSON to a PDF/UA-1 PDF, reporting progress. Resolves to whether the PDF was written. */
-async function buildPdf(dataPath: string, pdfPath: string): Promise<boolean> {
+async function buildPdf(dataPath: string, pdfPath: string, opts: { label?: string; renderer?: string } = {}): Promise<boolean> {
   const { detailsPdfPath, renderSummaryPdf } = await import("./pdf/summary.js");
   const { ensurePdfUaPython, verifyPdfUa } = await import("./pdf/pdfua.js");
-  process.stdout.write("\nBuilding the summary PDF…\n");
+  process.stdout.write(`\nBuilding the ${opts.label ?? "summary"} PDF…\n`);
   let python: string | undefined;
   try {
     python = await ensurePdfUaPython((line) => process.stdout.write(`  ${line}\n`));
@@ -899,7 +903,7 @@ async function buildPdf(dataPath: string, pdfPath: string): Promise<boolean> {
     process.stderr.write(`  ⚠ ${err instanceof Error ? err.message : String(err)}\n  The PDF will be tagged but won't pass PDF/UA-1.\n`);
   }
   try {
-    await renderSummaryPdf(dataPath, pdfPath, python);
+    await renderSummaryPdf(dataPath, pdfPath, python, opts.renderer);
   } catch (err) {
     process.stderr.write(`  Couldn't build the PDF: ${err instanceof Error ? err.message : String(err)}\n`);
     return false;

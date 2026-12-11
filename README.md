@@ -612,6 +612,50 @@ printed only when the scope (level, pages, roles, languages, workflows, setups,
 exclusions, environment) and the scoring formula are exactly the same as when the
 snapshot was taken; otherwise the section says why it's left out.
 
+#### Remediation sprint plan (optional)
+
+Once the report is built, run `npx bt-a11y` and choose **Plan remediation
+sprints**. It asks for the sprint length, how many people work on remediation,
+their hours per week on it, and an optional start date (remembered in
+`a11y-audit/sprint-settings.json`). It then writes `a11y-audit/a11y-sprint-plan.json` and a
+client PDF, `a11y-sprint-plan-YYYY-MM-DD.pdf`, with:
+
+- the estimated effort: the planned hours (the middle of the range) as the headline, in
+  40-hour work weeks for one person, with the full low–high range below it (QA and
+  retest included), and the number of sprints for your team
+- a roadmap: the unique issues in each sprint, its load against capacity, and the
+  WCAG criteria expected to stop failing by the end of it
+- every failing criterion, with its findings, unique issues, hours, and the sprint it clears in
+- every unique issue (same F-IDs as the audit PDF), with places, repeats, hours and sprint
+
+**Repeats are counted once.** Each unique issue (one F-ID) is estimated as a
+*first fix* for its fix type, plus a smaller cost for *each other place* to change
+(another code line, element, or page), plus a short check for each *repeat*: another
+screen the same fix already covers, such as a shared component used on 30 screens,
+or the same selector on every page. A share for QA and retest (25%) goes on top.
+Severity sets the order of work, not the hours. Sprints are filled highest
+severity first, using the middle of each range. An issue bigger than a sprint
+runs on into the next one.
+
+To adjust the estimates, create `a11y-audit/estimate-overrides.json` and run it
+again. Every key is optional:
+
+```json
+{
+  "qaPercent": 30,
+  "hoursPerWorkWeek": 32,
+  "fixTypes": { "layout": { "first": [6, 12], "each": [1, 2] } },
+  "rules": { "rn-contrast": "layout" },
+  "issues": { "F-3A9C1E": 16, "F-17D618": [4, 8] }
+}
+```
+
+The fix types are `names`, `semantics`, `contrast`, `layout`, `keyboard`, `pointer`,
+`target`, `announce`, `forms`, `media`, `motion`, `content`, `navigation` and
+`investigate`. Their default hours are in `src/wizard/sprint-plan.ts`. `issues`
+sets one issue's hours before QA. The plan covers only what the audit found.
+Untested, blocked and excluded criteria can add work once they're tested.
+
 The PDF's "key takeaway" and principle summaries are written automatically
 from the findings. To use your own wording, create
 `a11y-audit/summary-overrides.json` and run the report again:

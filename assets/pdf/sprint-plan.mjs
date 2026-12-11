@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+// Render a remediation sprint plan JSON (src/wizard/sprint-plan.ts, sprintPlanData) into a client PDF.
+// Usage: node sprint-plan.mjs <sprint-plan.json> [out.pdf] [--html]
+// Same stylesheet, badges and PDF/UA step as the audit summary (render.mjs).
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CSS, badge, esc, findPdfUaPython, fmtDate, plural, printPdf } from './render.mjs';
+
+const h = (n) => `${(Math.round(n * 100) / 100).toLocaleString('en-US')}h`;
+const hours = (r) => (r[0] === r[1] ? h(r[0]) : `${h(r[0])}–${h(r[1])}`);
+const range = (s) => (s.start ? `${fmtDate(s.start)} – ${fmtDate(s.end)}` : '');
+const sprintList = (ns) => (ns.length > 1 ? `${ns[0]}–${ns.at(-1)}` : String(ns[0] ?? '—'));
+
+export function renderSprintPlan(data) {
+  const { plan } = data;
+  const t = plan.totals;
+  // One person's 40-hour work weeks (plans saved before this was added are converted here).
+  const perWeek = plan.hoursPerWorkWeek ?? 40;
+  const toWeeks = (n) => Math.round((n / perWeek) * 2) / 2;
+  const ww = t.workWeeks ?? t.hours.map(toWeeks);
+  const planWw = t.planWorkWeeks ?? toWeeks(t.plan);
+  const weeks = (n) => `${n.toLocaleString('en-US')} work week${n === 1 ? '' : 's'}`;
+  const weeksRange = (r) => (r[0] === r[1] ? weeks(r[0]) : `${r[0].toLocaleString('en-US')}–${weeks(r[1])}`);
+  // The headline shrinks for long numbers rather than running out of its tile.
+  const headline = h(Math.round(t.plan));
+  const headlineSize = headline.length <= 5 ? 34 : headline.length <= 7 ? 28 : 22;
+  const s = plan.settings;
+  const noun = data.pageNoun ?? 'page';
+  const items = new Map(plan.items.map((it) => [it.id, it]));
+  const appName = data.title;
+
+  const meta = [
+    ['Generated', fmtDate(data.generated)],
+    ['Target', `WCAG 2.2 ${data.targetLevel}`],
+    ['Scope', data.scope],
+    ['Team', `${plural(s.people, 'person')} × ${h(s.hoursPerWeek)}/week`.replace('persons', 'people')],
+    ['Sprints', `${plural(plan.sprints.length, 'sprint')} of ${plural(s.sprintWeeks, 'week')}`],
+    ...(data.build ? [['Build audited', data.build]] : []),
+    ['Prepared by', data.preparedBy],
+  ];
+
+  const tiles = [
+    { n: t.findings, label: 'Findings in the audit' },
+    { n: t.issues, label: 'Unique issues to fix' },
+    { n: t.places, label: 'Places to change' },
+    { n: t.repeats, label: 'Repeats covered by shared fixes' },
+    { n: plan.criteria.length, label: 'Failing WCAG criteria' },
+  ];
+
+  const sprintCard = (sp) => {
+    const load = Math.min(100, Math.round((sp.planned / sp.capacity) * 100));
+    const worst = sp.items.map((x) => items.get(x.id)).sort((a, b) => ['critical', 'high', 'medium', 'low'].indexOf(a.severity) - ['critical', 'high', 'medium', 'low'].indexOf(b.severity))[0];
+    const focus = { critical: 'Remove blockers', high: 'Fix high-impact barriers', medium: 'Fix remaining barriers', low: 'Polish and harden' }[worst?.severity] ?? 'Remediation';
+    return `
+    <section class="card sprint">
+      <header>
+        <div>
+          <p class="eyebrow mono">Sprint ${sp.n}${sp.start ? ` · ${esc(range(sp))}` : ''}</p>
+          <h3>${esc(focus)}</h3>
+        </div>
+        <p class="load"><strong>${h(sp.planned)}</strong> of ${h(sp.capacity)}</p>
+      </header>
+      <span class="score-track light" aria-hidden="true"><span style="width:${load}%"></span></span>
+      <table>
+        <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col">Fix type</th><th scope="col" class="num">Hours</th></tr></thead>
+        <tbody>${sp.items.map((x) => {
+          const it = items.get(x.id);
+          const cont = it.sprints.length > 1 ? ` <span class="muted">(part ${it.sprints.indexOf(sp.n) + 1} of ${it.sprints.length})</span>` : '';
+          return `<tr><td>${badge(it.severity)}</td><td><span class="fid mono">${esc(it.id)}</span> ${esc(it.title)}${cont}<span class="where">${esc(it.where)}</span></td><td>${esc(plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType)}</td><td class="num">${h(x.hours)}</td></tr>`;
+        }).join('')}</tbody>
+      </table>
+      <p class="fine">Clears ${plural(sp.findingsCleared, 'finding')}${sp.criteriaCleared.length ? ` · ${sp.criteriaCleared.length === 1 ? 'criterion' : 'criteria'} expected to stop failing: <strong>${sp.criteriaCleared.map(esc).join(', ')}</strong>` : ''}.</p>
+    </section>`;
+  };
+
+  const criteriaTable = plan.criteria.length ? `
+  <h2>Failing <em>WCAG</em> criteria</h2>
+  <p class="ref-intro">Every criterion that failed in the audit, the unique issues behind it, and the sprint after which it should pass once retested. Hours count each issue under its main criterion only, so the column adds up to the total.</p>
+  <table class="crit-plan">
+    <thead><tr><th scope="col">Criterion</th><th scope="col">Level</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Unique issues</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Passes after</th></tr></thead>
+    <tbody>${plan.criteria.map((c) => `<tr><th scope="row">${esc(c.id)} ${esc(c.name)}</th><td>${esc(c.level)}</td><td class="num">${c.findings}</td><td class="num">${c.issues}</td><td class="num">${c.hours[1] ? hours(c.hours) : c.issues ? '<span class="muted">counted under another criterion</span>' : '—'}</td><td class="num">${c.clearedIn ? `Sprint ${c.clearedIn}` : '<span class="muted">Needs investigation</span>'}</td></tr>`).join('')}</tbody>
+  </table>` : '';
+
+  const issueTable = `
+  <h2>Effort by <em>unique</em> issue</h2>
+  <p class="ref-intro">One row per unique issue (the IDs match the audit PDF). <strong>Places</strong> are the code locations, elements or ${noun}s to change; <strong>repeats</strong> are other ${noun}s where the same fix already applies and only needs checking.</p>
+  <table class="issues-plan">
+    <thead><tr><th scope="col">ID</th><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col" class="num">Places</th><th scope="col" class="num">Repeats</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Sprint</th></tr></thead>
+    <tbody>${plan.items.map((it) => `<tr><td class="mono">${esc(it.id)}</td><td>${badge(it.severity)}</td><td>${esc(it.title)}<span class="where">${esc(plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType)} · WCAG ${esc(it.wcag.join(', ') || '—')}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`).join('')}
+    <tr class="total"><td colspan="3">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))}</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
+  </table>`;
+
+  const method = `
+  <section class="keep">
+  <h2>How the <em>estimate</em> works</h2>
+  <div class="grid method">
+    <div class="card">
+      <h3>Per unique issue</h3>
+      <ul class="checks plain">
+        <li><strong>First fix:</strong> working out the fix and making it once, by fix type (table).</li>
+        <li><strong>Each other place:</strong> applying it at another code location, element or ${esc(noun)}.</li>
+        <li><strong>Each repeat:</strong> ${hours(data.verifyEach)} to check a ${esc(noun)} that a shared fix already covers.</li>
+        <li><strong>QA and retest:</strong> +${plan.qaPercent}% on top.</li>
+        <li><strong>Work weeks:</strong> hours ÷ ${h(perWeek)}, one person's full week, to the nearest half week.</li>
+      </ul>
+      <p class="fine">Severity sets the order of work, not the hours. Sprints are filled highest severity first; a smaller issue can fill room a larger one left. Sprint loads use the middle of each range.</p>
+    </div>
+    <div class="card">
+      <h3>Hours by fix type</h3>
+      <table>
+        <thead><tr><th scope="col">Fix type</th><th scope="col" class="num">First fix</th><th scope="col" class="num">Each other place</th><th scope="col" class="num">Issues</th></tr></thead>
+        <tbody>${plan.fixTypes.map((f) => `<tr><td>${esc(f.label)}</td><td class="num">${hours(f.first)}</td><td class="num">${hours(f.each)}</td><td class="num">${f.issues}</td></tr>`).join('')}</tbody>
+      </table>
+    </div>
+  </div>
+  <p class="fine">A high-level planning estimate, not a quote. It covers the issues the audit found. Criteria that were untested, blocked or out of scope can add work once they're tested. A criterion only passes once every issue behind it is fixed and retested on every platform in scope.</p>
+  </section>`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(appName)} · Accessibility Remediation Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400;1,9..144,600&amp;family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap">
+<style>${CSS}${EXTRA_CSS}</style>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">Accessibility remediation · Sprint plan</p>
+      <h1>${esc(appName)}</h1>
+      <p class="lede">A high-level plan to fix every issue found in the WCAG 2.2 Level ${esc(data.targetLevel)} audit, in sprints. Repeated findings are counted once: a fix to shared code clears every ${esc(noun)} it appears on.</p>
+    </div>
+    <dl class="meta">${meta.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+  </header>
+
+  <section class="tiles" aria-label="Plan at a glance">
+    <div class="tile status-tile">
+      <p class="eyebrow">Estimated effort</p>
+      <p class="score-big"><strong style="font-size:${headlineSize}pt">${esc(headline)}</strong></p>
+      <p class="effort-weeks">≈ ${esc(weeks(planWw))} <span>at ${h(perWeek)}/week</span></p>
+      <p class="score-note">Range <strong>${esc(hours(t.hours))}</strong> (${esc(weeksRange(ww))}), including ${plan.qaPercent}% QA and retest.</p>
+      <p class="score-note">With this team: ${plural(plan.sprints.length, 'sprint')}, about ${plural(t.weeks, 'calendar week')}.</p>
+    </div>
+    ${tiles.map((x) => `<div class="tile"><p class="big">${x.n}</p><p>${esc(x.label)}</p></div>`).join('')}
+  </section>
+
+  <h2>Sprint <em>roadmap</em></h2>
+  <p class="ref-intro">Each sprint has ${h(plan.capacity)} of capacity (${plural(s.people, 'person').replace('persons', 'people')} × ${h(s.hoursPerWeek)} a week × ${plural(s.sprintWeeks, 'week')}).${s.startDate ? '' : ' Dates are set once a start date is agreed.'}</p>
+  ${plan.sprints.map(sprintCard).join('')}
+
+  ${criteriaTable}
+  ${issueTable}
+  ${method}
+</main>
+</body>
+</html>`;
+}
+
+const EXTRA_CSS = `
+.tiles { grid-template-columns: minmax(0, 2.2fr) repeat(5, minmax(0, 1fr)); }
+.status-tile .score-big { margin-bottom: 2px; }
+.status-tile .score-big strong { min-width: 0; overflow-wrap: anywhere; }
+.effort-weeks { font: 700 10.5pt var(--body); color: var(--aqua); margin-bottom: 6px; }
+.effort-weeks span { font-weight: 400; font-size: 8pt; color: var(--text-on-dark); }
+.sprint { margin-bottom: 10px; }
+.sprint > header { display: flex; justify-content: space-between; align-items: end; gap: 10px; margin-bottom: 8px; }
+.load { font: 500 8pt var(--mono-font); color: var(--text-3); white-space: nowrap; }
+.load strong { color: var(--ink); font-size: 10pt; }
+.score-track.light { background: var(--page); border: 1px solid var(--divider); margin-bottom: 10px; }
+.score-track.light span { background: var(--teal); }
+.sprint td:first-child, .issues-plan td:nth-child(2) { width: 72px; }
+.sprint td:nth-child(3) { width: 1.6in; font-size: 8pt; color: var(--text-2); }
+.where { display: block; font: 400 6.5pt var(--mono-font); color: var(--text-3); margin-top: 2px; }
+.issues-plan td:first-child { white-space: nowrap; font-size: 7pt; }
+.crit-plan th[scope="row"] { font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 8.5pt; color: var(--ink); background: none; border-bottom: 1px solid var(--divider); }
+.checks.plain li { padding-left: 0; }
+.checks.plain li::before { content: none; }
+.checks.plain li + li { border-top: 1px solid var(--divider); }
+td.num, th.num { white-space: nowrap; }
+.grid.method { grid-template-columns: 1fr 1.45fr; }
+`;
+
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  const args = process.argv.slice(2);
+  const files = args.filter((a) => !a.startsWith('--'));
+  if (!files[0]) { console.error('Usage: node sprint-plan.mjs <sprint-plan.json> [out.pdf] [--html]'); process.exit(1); }
+  const out = resolve(files[1] ?? files[0].replace(/\.json$/i, '') + '.pdf');
+  const data = JSON.parse(readFileSync(files[0], 'utf8'));
+  printPdf(renderSprintPlan(data), out, { python: findPdfUaPython(), keepHtml: args.includes('--html') });
+}

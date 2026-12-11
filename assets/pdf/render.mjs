@@ -535,10 +535,11 @@ export function render(data, part = 'summary') {
     blocked.length && plural(blocked.length, `blocked ${noun}`),
     excludedItems > 0 && plural(excludedItems, 'excluded item'),
   ].filter(Boolean);
-  const criteriaParts = conf ? [conf.fail && `${conf.fail} failed`, untestedCriteria && `${untestedCriteria} untested`, blockedCriteria && `${blockedCriteria} blocked`].filter(Boolean) : [];
+  const failedCriteria = countOf('fail');
+  const criteriaParts = conf ? [failedCriteria && `${failedCriteria} failed`, untestedCriteria && `${untestedCriteria} untested`, blockedCriteria && `${blockedCriteria} blocked`].filter(Boolean) : [];
   const scoreNotes = [
     `${equation}.`,
-    conf ? `Level ${esc(conf.level)} needs every applicable criterion to pass: <strong>${conf.pass} of ${conf.applicable}</strong> passed under stated conditions${criteriaParts.length ? `, ${listText(criteriaParts)}` : ''}${levelTotal > conf.applicable ? `; ${levelTotal - conf.applicable} of ${levelTotal} not applicable` : ''}.` : '',
+    conf ? `Level ${esc(conf.level)} needs every applicable criterion to pass: <strong>${conf.pass} of ${conf.applicable}</strong> passed under stated conditions${criteriaParts.length ? `; ${listText(criteriaParts)}` : ''}${levelTotal > conf.applicable ? `; ${levelTotal - conf.applicable} of ${levelTotal} not applicable` : ''}.` : '',
     untestedParts.length ? `${esc(listText(untestedParts))}: untested, so not scored (Table 2).` : st ? 'Nothing excluded or blocked.' : '',
   ].filter(Boolean);
 
@@ -715,7 +716,7 @@ const CSS = `
 }
 * { box-sizing: border-box; }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-body { margin: 0; background: var(--white); color: var(--ink); font: 9.5pt/1.5 var(--body); }
+body { margin: 0; padding-right: 2px; background: var(--white); color: var(--ink); font: 9.5pt/1.5 var(--body); }
 main { max-width: 7.4in; margin: 0 auto; }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; margin: 0; letter-spacing: -0.02em; }
 h1 { font-size: 32pt; line-height: 0.98; letter-spacing: -0.035em; }
@@ -742,8 +743,8 @@ tbody th[scope="row"] { text-align: left; font-weight: 700; }
 .meta dt { font: 500 6.5pt var(--mono-font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); margin-bottom: 1px; }
 .meta dd { margin: 0; font-weight: 700; font-size: 8.5pt; }
 
-.tiles { display: grid; grid-template-columns: 2.6fr repeat(5, 1fr); gap: 10px; margin-top: 16px; break-inside: avoid; }
-.tile { display: flex; flex-direction: column; justify-content: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 12px; font-size: 8.5pt; }
+.tiles { display: grid; grid-template-columns: minmax(0, 2.6fr) repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 16px; break-inside: avoid; }
+.tile { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; justify-content: center; gap: 2px; background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 12px; font-size: 8.5pt; }
 .tile.status-tile { justify-content: flex-start; }
 .tile .big { font-family: var(--display); font-size: 24pt; font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; margin-bottom: 4px; }
 .tile.status-tile { background: var(--ink); color: var(--page); border: 0; }
@@ -846,7 +847,7 @@ tbody th[scope="row"] { text-align: left; font-weight: 700; }
 h2 { break-after: avoid; }
 .takeaway { margin-top: 12px; padding: 10px 16px; border-left: 4px solid var(--teal); background: var(--teal-soft); border-radius: 0 10px 10px 0; font-family: var(--display); font-size: 12pt; line-height: 1.35; }
 .takeaway .eyebrow { display: block; color: var(--teal-hover); }
-.cover-grid { display: grid; grid-template-columns: 1.1fr 1fr; align-items: start; gap: 10px; margin-top: 16px; }
+.cover-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 10px; margin-top: 16px; }
 .cover-grid h2 { font-size: 14pt; margin: 0 0 10px; }
 .cover-grid .chart { margin-top: 0; display: flex; flex-direction: column; }
 .cover-grid .chart .legend { margin-top: auto; padding-top: 10px; }
@@ -894,6 +895,7 @@ main > .pour { margin: 0 0 12px; }
 .info caption { caption-side: top; text-align: left; font-weight: 700; font-size: 9.5pt; padding-bottom: 6px; }
 .info th[scope="row"] { width: 1.9in; font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 8.5pt; color: var(--ink); background: none; border-bottom: 1px solid var(--divider); vertical-align: top; }
 .info ul { margin: 0; padding-left: 14px; }
+.signoff { break-inside: avoid; }
 .signoff th[scope="row"] { width: 1.6in; }
 .retest { break-inside: avoid; }
 .retest-text { font-size: 9.5pt; margin-bottom: 4px; }
@@ -919,29 +921,26 @@ function findChrome() {
   return candidates.find((c) => c && existsSync(c));
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-const args = process.argv.slice(2);
-const input = isMain ? args.find((a) => !a.startsWith('--')) : '';
-if (isMain) main();
+// Shared with the other client PDFs (assets/pdf/sprint-plan.mjs): same stylesheet, badges and PDF step.
+export { CSS, SEVERITIES, SEV_RANK, esc, badge, shape, plural, fmtDate, listText };
 
-function main() {
-if (!input) { console.error('Usage: node render.mjs <report.json> [out.pdf] [--html]'); process.exit(1); }
-const out = resolve(args.filter((a) => !a.startsWith('--'))[1] ?? input.replace(/\.json$/i, '') + '.pdf');
-const data = JSON.parse(readFileSync(input, 'utf8'));
-const detailsOut = detailsPdfPath(out);
-const chrome = findChrome();
-const here = fileURLToPath(new URL('.', import.meta.url));
-const python = [process.env.PDFUA_PYTHON, join(here, '../.venv/bin/python'), join(homedir(), '.claude/skills/a11y-report-pdf/.venv/bin/python'), 'python3'].find((p) => {
-  if (!p) return false;
-  try { execFileSync(p, ['-c', 'import pikepdf'], { stdio: 'ignore' }); return true; } catch { return false; }
-});
-if (!python) {
-  console.warn('Warning: pikepdf not found, so the PDF is tagged but NOT PDF/UA conformant.\n' +
-    `  Fix: python3 -m venv ${join(here, '../.venv')} && ${join(here, '../.venv/bin/pip')} install pikepdf`);
+/** A Python that can import pikepdf, for the PDF/UA-1 fix-up, or undefined (with a warning). */
+export function findPdfUaPython() {
+  const here = fileURLToPath(new URL('.', import.meta.url));
+  const python = [process.env.PDFUA_PYTHON, join(here, '../.venv/bin/python'), join(homedir(), '.claude/skills/a11y-report-pdf/.venv/bin/python'), 'python3'].find((p) => {
+    if (!p) return false;
+    try { execFileSync(p, ['-c', 'import pikepdf'], { stdio: 'ignore' }); return true; } catch { return false; }
+  });
+  if (!python) {
+    console.warn('Warning: pikepdf not found, so the PDF is tagged but NOT PDF/UA conformant.\n' +
+      `  Fix: python3 -m venv ${join(here, '../.venv')} && ${join(here, '../.venv/bin/pip')} install pikepdf`);
+  }
+  return python;
 }
 
 /** Write the HTML, print it to `pdf` with headless Chrome, and apply the PDF/UA fix-up. */
-function printPdf(html, pdf) {
+export function printPdf(html, pdf, { chrome = findChrome(), python, keepHtml = false } = {}) {
+  const here = fileURLToPath(new URL('.', import.meta.url));
   const htmlPath = pdf.replace(/\.pdf$/i, '') + '.html';
   writeFileSync(htmlPath, html);
   if (!chrome) { console.error(`No Chrome/Chromium found. Set CHROME_PATH. HTML written to ${htmlPath}`); process.exit(2); }
@@ -957,10 +956,21 @@ function printPdf(html, pdf) {
   writeFileSync(linksPath, JSON.stringify({ links, headings }));
   if (python) console.log(execFileSync(python, [join(here, 'pdfua_fix.py'), pdf, linksPath], { encoding: 'utf8' }).trim());
   unlinkSync(linksPath);
-  console.log(`PDF: ${pdf}${args.includes('--html') ? `\nHTML: ${htmlPath}` : ''}`);
-  if (!args.includes('--html')) unlinkSync(htmlPath);
+  console.log(`PDF: ${pdf}${keepHtml ? `\nHTML: ${htmlPath}` : ''}`);
+  if (!keepHtml) unlinkSync(htmlPath);
 }
 
-printPdf(render(data, 'summary'), out);
-printPdf(render(data, 'details'), detailsOut);
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const args = process.argv.slice(2);
+const input = isMain ? args.find((a) => !a.startsWith('--')) : '';
+if (isMain) main();
+
+function main() {
+if (!input) { console.error('Usage: node render.mjs <report.json> [out.pdf] [--html]'); process.exit(1); }
+const out = resolve(args.filter((a) => !a.startsWith('--'))[1] ?? input.replace(/\.json$/i, '') + '.pdf');
+const data = JSON.parse(readFileSync(input, 'utf8'));
+const detailsOut = detailsPdfPath(out);
+const opts = { chrome: findChrome(), python: findPdfUaPython(), keepHtml: args.includes('--html') };
+printPdf(render(data, 'summary'), out, opts);
+printPdf(render(data, 'details'), detailsOut, opts);
 }
