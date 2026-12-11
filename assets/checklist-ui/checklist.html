@@ -171,6 +171,12 @@
   .issue .itext { flex: 1; min-width: 0; }
   .issue .wcag { width: 6.5em; font-family: var(--mono); font-size: 14px; }
   .issue .comp { width: 12em; font-family: var(--mono); font-size: 14px; }
+  .issue { flex-wrap: wrap; }
+  .idetails { flex-basis: 100%; margin: -2px 0 4px; }
+  .idetails summary { cursor: pointer; font-size: 14px; min-height: 32px; display: flex; align-items: center; gap: 6px; }
+  .idetails .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: 8px 12px; margin-top: 6px; }
+  .idetails label { display: grid; gap: 2px; font-size: 13px; font-weight: 700; }
+  .idetails input { font-weight: 400; width: 100%; }
   .ccount { min-width: 5.5em; font: 700 12px var(--mono); color: var(--accent); white-space: nowrap; }
   @media (max-width: 820px) { .issue { flex-wrap: wrap; } .issue .itext { flex-basis: 100%; } }
   .remove, .modal-remove { min-width: 44px; min-height: 44px; border: none; background: none; cursor: pointer; color: var(--muted); padding: 0 10px; border-radius: var(--r-input); }
@@ -466,6 +472,22 @@ const NOTES_HEADING = '# Tester notes';
 const NOTES_INTRO = 'Notes for the whole audit. The checklist app shows them on every page.';
 const noteLines = note => note.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `> **Note:** ${l}`);
 const CRITERIA_RE = /^\d+\.\d+\.\d+(\s*,\s*\d+\.\d+\.\d+)*$/;
+// Report fields for one issue, on lines below it ("    Role: Patient"). Same as DETAIL_LABEL / parseDetailLine() in checklist-md.ts.
+const DETAILS = [
+  ['step', 'Step', 'Workflow step, e.g. Book an appointment › 3. Choose a time'],
+  ['role', 'Role', 'User role, e.g. Patient'],
+  ['setup', 'Setup', 'Browser + assistive technology, e.g. Chrome 131 + NVDA 2024.4 on Windows 11'],
+  ['task', 'Task', 'The task it stops or slows, e.g. Choosing an appointment time'],
+  ['expected', 'Expected', 'What should happen, e.g. Each time slot can be chosen with Tab and Enter'],
+  ['evidence', 'Evidence', 'Where the proof is, e.g. evidence/book-time-keyboard.mp4'],
+  ['why', 'Why', 'Why this severity, e.g. Keyboard users cannot book at all'],
+  ['owner', 'Owner', 'Who will fix it, e.g. Web team'],
+];
+const DETAIL_RE = /^\s{4,}(Step|Role|Setup|Task|Expected|Evidence|Why|Owner)\s*:\s*(.*)$/i;
+const detailKey = label => DETAILS.find(([, l]) => l.toLowerCase() === label.toLowerCase())[0];
+const detailLines = details => DETAILS.filter(([k]) => details?.[k]?.trim()).map(([k, l]) => `    ${l}: ${details[k].replace(/\s+/g, ' ').trim()}`);
+const detailCount = details => DETAILS.filter(([k]) => details?.[k]?.trim()).length;
+const copyIssue = i => ({ ...i, ...(i.details ? { details: { ...i.details } } : {}) });
 
 const normalizeMark = m => (m === '' || m === undefined ? ' ' : m.toLowerCase());
 const slugify = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'screen';
@@ -580,6 +602,13 @@ function parseDoc(text) {
         cur.flags.push(line.trim().replace(/^⚑\s*/, ''));
         continue;
       }
+      // "    Role: Patient": a report field for the issue above it.
+      if ((m = line.match(DETAIL_RE)) && cur.issues.length) {
+        cur.lines.push(line);
+        const issue = cur.issues[cur.issues.length - 1];
+        if (m[2].trim()) (issue.details ??= {})[detailKey(m[1])] = m[2].trim();
+        continue;
+      }
       // "  - issue", or indented text written without the dash ("  High - …", "  Note: …").
       if (SUB_RE.test(line) || LOOSE_RE.test(line)) {
         cur.lines.push(line);
@@ -624,7 +653,10 @@ function parseDoc(text) {
       let item = null;
       if (inComment) inComment = !trimmed.includes('-->');
       else if (trimmed.startsWith('<!--')) inComment = !trimmed.includes('-->');
-      else item = parseOtherLine(line);
+      else if ((m = line.match(DETAIL_RE)) && other.entries.at(-1)?.item) {
+        if (m[2].trim()) (other.entries.at(-1).item.details ??= {})[detailKey(m[1])] = m[2].trim();
+        continue;
+      } else item = parseOtherLine(line);
       other.entries.push(item ? { item } : { raw: line });
       continue;
     }
@@ -811,11 +843,13 @@ function serialize(doc) {
       out.push(...b.lines);
     } else if (b.type === 'check') {
       // Issue text only counts on a fail; anywhere else it's kept as a note.
-      const texts = b.issues.map(joinSeverity).filter(Boolean);
-      const [first, ...more] = b.mark === '!' ? texts : [];
+      const written = b.issues.filter(i => joinSeverity(i));
+      const texts = written.map(joinSeverity);
+      const [first, ...more] = b.mark === '!' ? written : [];
       const notes = [...(b.mark === '!' ? [] : texts), ...b.notes];
-      out.push(`- [${b.mark}] ${b.label}${b.unreviewed ? ` ${UNREVIEWED_HINT}` : ''}${first ? `: ${first}` : ''}`);
-      more.forEach(t => out.push(`  - ${t}`));
+      out.push(`- [${b.mark}] ${b.label}${b.unreviewed ? ` ${UNREVIEWED_HINT}` : ''}${first ? `: ${joinSeverity(first)}` : ''}`);
+      if (first) out.push(...detailLines(first.details));
+      more.forEach(i => out.push(`  - ${joinSeverity(i)}`, ...detailLines(i.details)));
       notes.forEach(t => out.push(`  Note: ${t}`));
       out.push(...b.flagLines);
     } else if (b.type === 'heading') {
@@ -839,8 +873,7 @@ function serialize(doc) {
       out.push('', NOTES_HEADING, '', NOTES_INTRO, '', ...b.text.trimEnd().split('\n'), '');
     } else if (b.type === 'other') {
       const lines = b.entries
-        .map(e => (e.item ? (formatOther(e.item) ? `- [!] ${formatOther(e.item)}` : null) : e.raw))
-        .filter(l => l !== null);
+        .flatMap(e => (e.item ? (formatOther(e.item) ? [`- [!] ${formatOther(e.item)}`, ...detailLines(e.item.details)] : []) : [e.raw]));
       while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
       out.push(...lines, '');
     }
@@ -872,7 +905,7 @@ function answerDiff(a, b) {
   const answers = d => {
     const m = new Map();
     for (const c of d.checks) {
-      m.set(`check|${c.screen.platform}|${c.screen.name}|${c.slug}`, [c.mark, c.unreviewed, ...c.issues.map(joinSeverity), ...c.notes].join('\n'));
+      m.set(`check|${c.screen.platform}|${c.screen.name}|${c.slug}`, [c.mark, c.unreviewed, ...c.issues.flatMap(i => [joinSeverity(i), ...detailLines(i.details)]), ...c.notes].join('\n'));
     }
     for (const s of d.screens) if (s.blocked) m.set(`blocked|${s.platform}|${s.name}`, s.blocked.reason.trim());
     for (const s of d.screens) if (s.note.trim()) m.set(`note|${s.platform}|${s.name}`, noteLines(s.note).join('\n'));
@@ -1176,7 +1209,19 @@ function issueRow(item, k, withWcag) {
       ${SEVERITIES.map(s => `<option value="${s}"${(item.severity || 'low') === s ? ' selected' : ''}>${cap(s)}</option>`).join('')}
     </select>
     <button type="button" class="remove" aria-label="Remove issue ${k + 1}">✕</button>
+    <details class="idetails"${detailCount(item.details) ? ' open' : ''}>
+      <summary>Report details for issue ${k + 1} <span class="muted">(${detailCount(item.details)} of ${DETAILS.length} filled in)</span></summary>
+      <div class="dgrid">${DETAILS.map(([key, label, hint]) => `
+        <label>${label} <input type="text" data-field="d:${key}" value="${esc(item.details?.[key] ?? '')}" placeholder="${esc(hint)}"></label>`).join('')}
+      </div>
+    </details>
   </div>`;
+}
+
+/** "d:role" fields go in the issue's report details; the rest (text, severity, component, wcag) on the issue. */
+function setIssueField(issue, field, value) {
+  if (field.startsWith('d:')) (issue.details ??= {})[field.slice(2)] = value;
+  else issue[field] = value;
 }
 
 const showIssues = c => c.mark === '!' || c.issues.some(i => i.text || i.severity);
@@ -1187,7 +1232,7 @@ const showIssues = c => c.mark === '!' || c.issues.some(i => i.text || i.severit
 
 /** The same check on the platform's other screens that aren't blocked. */
 const siblings = c => doc.checks.filter(x => x !== c && x.slug === c.slug && x.screen.platform === c.screen.platform && !x.screen.blocked);
-const issueKey = c => c.issues.map(joinSeverity).join('\n');
+const issueKey = c => c.issues.flatMap(i => [joinSeverity(i), ...detailLines(i.details)]).join('\n');
 /** Fail-all is on when this check and every sibling fail with the same issues. */
 const failAllOn = c => c.mark === '!' && siblings(c).length > 0 && siblings(c).every(x => x.mark === '!' && !x.unreviewed && issueKey(x) === issueKey(c));
 // What the siblings were before fail-all, so unticking puts them back (until the page is reloaded).
@@ -1196,14 +1241,14 @@ const failAllKey = c => `${c.screen.platform}|${c.slug}`;
 
 function copyFail(from, to) {
   to.mark = '!';
-  to.issues = from.issues.map(i => ({ ...i }));
+  to.issues = from.issues.map(copyIssue);
   markDirty(to);
 }
 
 function setFailAll(c, on) {
   const others = siblings(c);
   if (on) {
-    failAllSnapshots.set(failAllKey(c), others.map(x => ({ x, mark: x.mark, issues: x.issues.map(i => ({ ...i })), unreviewed: x.unreviewed, measured: x.measured })));
+    failAllSnapshots.set(failAllKey(c), others.map(x => ({ x, mark: x.mark, issues: x.issues.map(copyIssue), unreviewed: x.unreviewed, measured: x.measured })));
     others.forEach(x => copyFail(c, x));
   } else {
     const snap = failAllSnapshots.get(failAllKey(c));
@@ -1854,7 +1899,7 @@ main.addEventListener('input', e => {
     const c = doc.checks[li.dataset.ci];
     const linked = failAllOn(c);
     const issue = c.issues[Number(row.dataset.ii)];
-    issue[field] = t.value;
+    setIssueField(issue, field, t.value);
     // A saved issue's component fills in an empty description (and its severity).
     const saved = field === 'component' && !issue.text.trim() && savedFor(t.value);
     if (saved) {
@@ -1867,7 +1912,7 @@ main.addEventListener('input', e => {
     // With "Fails on every screen" ticked, edits go to every screen.
     if (linked) siblings(c).forEach(x => copyFail(c, x));
   } else {
-    doc.other.entries[Number(row.dataset.ei)].item[field] = t.value;
+    setIssueField(doc.other.entries[Number(row.dataset.ei)].item, field, t.value);
     markDirty(doc.other);
     refreshStatus();
   }

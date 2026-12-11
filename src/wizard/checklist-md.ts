@@ -36,7 +36,7 @@ import {
   type ScreenFeature,
 } from "../checklist.js";
 import { FEATURE_LABEL, type ScreenInfo } from "../code-scan/screens.js";
-import type { Finding, Severity, WcagLevel } from "../types.js";
+import { FINDING_DETAIL_KEYS, type Finding, type FindingDetailKey, type FindingDetails, type Severity, type WcagLevel } from "../types.js";
 import { WCAG } from "../wcag.js";
 import type { AutomatedRun } from "./session.js";
 import { sharedComponents, sharedComponentsChecklistLines } from "./shared-components.js";
@@ -296,9 +296,36 @@ function serializeRow(row: ChecklistRow, label: string): string[] {
   const [first, ...rest] = row.issues;
   return [
     `- [${mark}] ${label}${first ? `: ${issueText(first)}` : ""}`,
-    ...rest.map((i) => `  - ${issueText(i)}`),
+    ...(first ? detailLines(first.details) : []),
+    ...rest.flatMap((i) => [`  - ${issueText(i)}`, ...detailLines(i.details)]),
     ...(row.notes ?? []).map((n) => `  Note: ${n}`),
   ];
+}
+
+/** Checklist labels for each report field, in the order they're written under an issue. */
+export const DETAIL_LABEL: Record<FindingDetailKey, string> = {
+  step: "Step",
+  role: "Role",
+  setup: "Setup",
+  task: "Task",
+  expected: "Expected",
+  evidence: "Evidence",
+  why: "Why",
+  owner: "Owner",
+};
+const DETAIL_KEY = new Map(Object.entries(DETAIL_LABEL).map(([k, label]) => [label.toLowerCase(), k as FindingDetailKey]));
+/** "    Role: Patient": 4+ spaces, a field label, a colon. */
+const DETAIL_RE = /^\s{4,}(Step|Role|Setup|Task|Expected|Evidence|Why|Owner)\s*:\s*(.*)$/i;
+
+/** "    Role: Patient" → ["role", "Patient"], or undefined for any other line. */
+export function parseDetailLine(line: string): [FindingDetailKey, string] | undefined {
+  const m = DETAIL_RE.exec(line);
+  return m ? [DETAIL_KEY.get(m[1]!.toLowerCase())!, m[2]!.trim()] : undefined;
+}
+
+function detailLines(details: FindingDetails | undefined): string[] {
+  if (!details) return [];
+  return FINDING_DETAIL_KEYS.filter((k) => details[k]?.trim()).map((k) => `    ${DETAIL_LABEL[k]}: ${details[k]!.trim()}`);
 }
 
 function answerKey(target: AuditTarget, itemId: string, screen: string | undefined): string {
@@ -591,6 +618,8 @@ export function renderScanDetails({ projectName, groups, runs }: Pick<RenderInpu
 
 export interface ChecklistIssue {
   text: string;
+  /** Report fields written on lines under the issue ("    Role: Patient"). */
+  details?: FindingDetails;
   severity?: Severity;
   /** Criteria the tester narrowed the issue to with [x.y.z]. */
   wcag?: string[];
@@ -746,6 +775,12 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
         else return;
       }
       otherLines.push(line);
+      const detail = parseDetailLine(line);
+      const lastOther = result.other[result.other.length - 1];
+      if (detail) {
+        if (lastOther && detail[1]) (lastOther.details ??= {})[detail[0]] = detail[1];
+        return;
+      }
       const m = /^- (?:\[(.)\]\s*)?(.+)$/.exec(line);
       if (m) {
         const other = parseOther(m[2]!);
@@ -874,6 +909,15 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
 
     if (lastRow && /^\s{2,}⚑ /.test(line)) {
       if (!line.trim().startsWith(VERIFY_NOTE)) lastRow.flagged = true;
+      return;
+    }
+    // "    Role: Patient": a report field for the issue above it.
+    const detail = lastRow ? parseDetailLine(line) : undefined;
+    if (detail && lastRow) {
+      const issue = lastRow.issues[lastRow.issues.length - 1];
+      if (issue && detail[1]) (issue.details ??= {})[detail[0]] = detail[1];
+      else if (!issue) result.warnings.push(`Line ${lineNo}: "${line.trim()}" isn't under an issue, so it was ignored. Put report fields on the lines right below the issue they describe.`);
+      lastRow.lines.push(line);
       return;
     }
     // "  - issue", or indented text testers wrote without the dash ("  High - Header doesn't work", "  Note: …").

@@ -200,6 +200,7 @@ export function checklistFindings(parsed: ParsedChecklist): Finding[] {
         category: item.category,
         source: "manual",
         evidence: { [row.target === "web" ? "page" : "screen"]: where, ...(issue.component ? { component: issue.component } : {}) },
+        ...("details" in issue && issue.details ? { details: issue.details } : {}),
       });
     }
   }
@@ -217,6 +218,7 @@ export function checklistFindings(parsed: ParsedChecklist): Finding[] {
       platforms: other.platforms,
       category: "Semantics",
       source: "manual",
+      ...(other.details ? { details: other.details } : {}),
     });
   }
   return findings;
@@ -247,7 +249,7 @@ export function sessionWcagRollup(session: AuditSession, parsed: ParsedChecklist
     for (const row of coverage.rows.filter((r) => rank[r.level] <= rank[level])) {
       const cells = Object.values(row.byTarget);
       if (cells.some((c) => c.status === "fail")) fail++;
-      else if (cells.some((c) => c.status === "pass") && !cells.some((c) => c.status === "not-tested" || c.status === "scan-clear")) pass++;
+      else if (cells.some((c) => c.status === "pass") && !cells.some((c) => c.status === "not-tested" || c.status === "scan-clear" || c.status === "blocked")) pass++;
     }
     if (pass + fail > 0) rollup[level] = Math.round((pass / (pass + fail)) * 100);
   }
@@ -316,7 +318,7 @@ export function writeReports(
 
 function conformanceLine(coverage: Coverage): string {
   const c = conformance(coverage);
-  return `- **WCAG ${c.level} conformance:** ${c.conformant ? "Met" : "Not yet met"}: ${c.pass} of ${c.applicable} applicable criteria pass (all of them must pass)`;
+  return `- **WCAG ${c.level} conformance:** ${c.conformant ? "Conforms under the stated conditions" : "Doesn't conform yet"}: ${c.pass} of ${c.applicable} applicable criteria passed under stated conditions (all of them must pass)`;
 }
 
 function insertBeforeFindings(markdown: string, sections: string): string {

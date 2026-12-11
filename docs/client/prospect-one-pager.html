@@ -75,7 +75,7 @@ tbody th[scope="row"] { text-align: left; font-weight: 700; }
 .sev-ink { background: none !important; }
 .sev-ink.sev-critical { color: var(--critical-fg); } .sev-ink.sev-high { color: var(--high-fg); }
 .sev-ink.sev-medium { color: var(--medium-fg); } .sev-ink.sev-low { color: var(--low-fg); }
-.swatch { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+.swatch { display: inline-block; width: 14px; height: 9px; border-radius: 4px; margin-right: 4px; vertical-align: 0; }
 
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .card { background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 16px; break-inside: avoid; }
@@ -119,10 +119,11 @@ tbody th[scope="row"] { text-align: left; font-weight: 700; }
 .bar-row, .meter-row { display: grid; grid-template-columns: 1.1in 1fr 28px; gap: 10px; align-items: center; padding: 6px 0; }
 .bar-name { font-weight: 700; font-size: 8.5pt; }
 .bar-n { text-align: right; font: 700 9pt var(--mono-font); }
-.track { display: flex; height: 18px; background: var(--page); border: 1px solid var(--divider); border-radius: 6px; overflow: hidden; }
+/* Rounded throughout: the track's corner radius is the segments' radius plus its 2px padding, so the curves nest. */
+.track { display: flex; gap: 2px; height: 20px; padding: 2px; background: var(--page); border: 1px solid var(--divider); border-radius: 7px; overflow: hidden; }
 /* Pale severity fill with a dark edge in the matching foreground color. */
 .seg, .swatch { box-shadow: inset 0 0 0 1.5px currentColor; }
-.seg { height: 100%; display: grid; place-items: center; overflow: hidden; font: 7pt system-ui, -apple-system, sans-serif; } .seg + .seg { border-left: 2px solid var(--white); }
+.seg { height: 100%; border-radius: 5px; display: grid; place-items: center; overflow: hidden; font: 7pt system-ui, -apple-system, sans-serif; }
 .bar-desc { grid-column: 2 / -1; margin-top: -7px; font-size: 7.5pt; color: var(--text-3); }
 .bar-desc .shape { margin-right: 2px; }
 .seg.meter { background: var(--teal); box-shadow: none; }
@@ -141,6 +142,8 @@ tbody th[scope="row"] { text-align: left; font-weight: 700; }
 .ref table { font-size: 8pt; table-layout: fixed; }
 .ref th:nth-child(1) { width: 34%; } .ref th:nth-child(2) { width: 7%; } .ref th:nth-child(4) { width: 18%; }
 .ref td { padding: 4px 6px; }
+/* Result and severity cells sit centered in the row, not at the top of a wrapped row. */
+.ref td:nth-child(4), td:has(> .badge) { vertical-align: middle; }
 .ref .badge { min-width: 0; margin-right: 4px; }
 .ref-n { font-size: 7.5pt; color: var(--text-3); white-space: nowrap; }
 .result { display: inline-block; font-size: 7pt; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-right: 4px; border: 1px solid transparent; }
@@ -204,7 +207,7 @@ h1 { font-size: 24pt; }
 .masthead { grid-template-columns: 1fr; padding-bottom: 5px; }
 .lede { max-width: none; }
 h2.section { font-size: 13pt; margin: 4px 0 3px; }
-.why { display: grid; grid-template-columns: 1fr 1.9fr 1fr 1fr; gap: 16px; }
+.why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .why p b { color: var(--ink); font-weight: 700; }
 .why section { border-top: 3px solid var(--teal); padding-top: 6px; }
 .why h3 { font-size: 10.5pt; line-height: 1.2; margin-bottom: 3px; }
@@ -266,10 +269,6 @@ h2.section { font-size: 13pt; margin: 4px 0 3px; }
       <p>Thousands of U.S. accessibility lawsuits are filed every year. An audit shows where you stand.</p>
     </section>
     <section>
-      <h3>New legal deadlines</h3>
-      <p><b>ADA Title II</b> (Apr 2027–28): state and local governments, public universities, special districts. <b>EU Accessibility Act</b> (2025): businesses selling to EU consumers. <b>Section 508</b>: federal agencies and vendors.</p>
-    </section>
-    <section>
       <h3>Contracts and RFPs</h3>
       <p>Buyers ask for a VPAT or proof of WCAG AA before they sign.</p>
     </section>
@@ -287,14 +286,14 @@ h2.section { font-size: 13pt; margin: 4px 0 3px; }
       <p class="q">Can people use it at all?</p>
       <p>The bare minimum (31 criteria).</p>
       <ul><li>Works with a keyboard alone</li><li>Images have text descriptions</li><li>Videos have captions</li></ul>
-      <p class="who"><b>Effort:</b> lowest (code fixes).<br><b>Return:</b> removes blockers; rarely enough alone for legal or contract needs.</p>
+      <p class="who"><b>Effort:</b> lowest (code fixes).<br><b>Return:</b> removes blockers; rarely all a contract or RFP asks for.</p>
     </li>
     <li>
       <h3>Level AA <span class="rec">Recommended</span></h3>
       <p class="q">Can people use it comfortably?</p>
-      <p>What laws and contracts cite (24 more).</p>
+      <p>The level most standards and contracts reference (24 more).</p>
       <ul><li>Text has enough contrast to read</li><li>Works when zoomed to 200%</li><li>Keyboard focus is always visible</li></ul>
-      <p class="who"><b>Added effort:</b> moderate (design and front-end, done with A).<br><b>Return:</b> meets laws and contracts; the biggest drop in legal risk.</p>
+      <p class="who"><b>Added effort:</b> moderate (design and front-end, done with A).<br><b>Return:</b> what most contracts and RFPs ask for; the biggest gain for users.</p>
     </li>
     <li>
       <h3>Level AAA</h3>
@@ -319,7 +318,7 @@ h2.section { font-size: 13pt; margin: 4px 0 3px; }
       <div class="tiles">
         <div class="tile status-tile">
           <p class="eyebrow">Score</p>
-          <p class="score-big"><strong>71</strong><span>/ 100</span><span class="conf-pill">Not yet conformant</span></p>
+          <p class="score-big"><strong>71</strong><span>/ 100</span><span class="conf-pill">Doesn&#39;t conform yet</span></p>
         </div>
         <div class="tile"><p class="big">1</p><p><span class="sev-ink sev-critical"><span class="shape" aria-hidden="true">■</span></span>Critical</p></div>
         <div class="tile"><p class="big">2</p><p><span class="sev-ink sev-high"><span class="shape" aria-hidden="true">▲</span></span>High</p></div>
@@ -344,7 +343,7 @@ h2.section { font-size: 13pt; margin: 4px 0 3px; }
           <tr><td><span class="badge sev-low"><span class="shape" aria-hidden="true">○</span>Low</span></td><td class="num">−0.5</td><td>Minor annoyance</td></tr>
         </tbody>
       </table>
-      <p class="fine">Scaled to your product's size. The score tracks progress; conformance means zero failures.</p>
+      <p class="fine">Score = 100 minus these points, never below 0. It tracks progress; conformance means zero failures.</p>
     </section>
   </div>
 

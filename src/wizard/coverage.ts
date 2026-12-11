@@ -8,8 +8,13 @@
  *   pass          every checklist row covering it (every screen) is answered, and none failed it
  *   na            the tester marked every covering row not applicable — the content doesn't exist
  *                 (e.g. no audio or video in the app); `reason` says which
+ *   blocked       checks are still open only on screens testers marked Blocked
  *   scan-clear    an automated scan checks it and found nothing — still verify manually
  *   not-tested    nothing has looked at it yet
+ *
+ * Reports show only five statuses: Passed under stated conditions, Failed,
+ * Untested (scan-clear and not-tested), Blocked, and Not applicable (na and
+ * not-applicable, always with the reason).
  *   not-applicable  the criterion doesn't apply to this kind of platform (e.g. Bypass Blocks
  *                 is web only); `reason` says so
  */
@@ -20,7 +25,7 @@ import { WCAG, WCAG_PRINCIPLES } from "../wcag.js";
 import type { ParsedChecklist } from "./checklist-md.js";
 import { checklistFindings, type AuditSession } from "./session.js";
 
-export type CoverageStatus = "fail" | "pass" | "na" | "scan-clear" | "not-tested" | "not-applicable";
+export type CoverageStatus = "fail" | "pass" | "na" | "blocked" | "scan-clear" | "not-tested" | "not-applicable";
 
 export interface CoverageCell {
   status: CoverageStatus;
@@ -72,6 +77,7 @@ export function buildCoverage(session: AuditSession, parsed: ParsedChecklist): C
   const { targetLevel, targets } = session.project;
   const ids = Object.keys(WCAG).filter((id) => RANK[WCAG[id]!.level] <= RANK[targetLevel]);
   const allFindings = [...session.automated.flatMap((r) => r.findings), ...checklistFindings(parsed)];
+  const blockedOn = (target: AuditTarget) => new Set(parsed.screenMarks.filter((m) => m.target === target && m.blocked).map((m) => m.screen ?? ""));
 
   const rows: CoverageRow[] = ids.map((id) => {
     const c = WCAG[id]!;
@@ -106,10 +112,16 @@ export function buildCoverage(session: AuditSession, parsed: ParsedChecklist): C
         const rows = parsed.rows.filter((r) => r.target === target && itemIds.has(r.itemId));
         const scanned = session.automated.some((r) => r.targets.includes(target) && r.checked?.includes(id));
         if (scanned) sources.add("scan");
-        if (rows.length > 0 && rows.every((r) => r.status !== "open")) {
+        const open = rows.filter((r) => r.status === "open");
+        const blocked = blockedOn(target);
+        if (rows.length > 0 && open.length === 0) {
           sources.add("manual");
           status = rows.every((r) => r.status === "na") ? "na" : "pass";
           if (status === "na") reason = naReason(itemIds);
+        } else if (open.length > 0 && open.every((r) => blocked.has(r.screen ?? ""))) {
+          // The only checks left are on screens testers couldn't reach.
+          status = "blocked";
+          reason = `Blocked: ${[...new Set(open.map((r) => r.screen ?? "App-wide"))].join(", ")}`;
         } else {
           status = scanned ? "scan-clear" : "not-tested";
         }
@@ -130,7 +142,7 @@ export function buildCoverage(session: AuditSession, parsed: ParsedChecklist): C
 
   const summary: Coverage["summary"] = {};
   for (const target of targets) {
-    const counts = { fail: 0, pass: 0, na: 0, "scan-clear": 0, "not-tested": 0, "not-applicable": 0 };
+    const counts = { fail: 0, pass: 0, na: 0, blocked: 0, "scan-clear": 0, "not-tested": 0, "not-applicable": 0 };
     for (const row of rows) counts[row.byTarget[target]!.status]++;
     summary[target] = counts;
   }
@@ -141,29 +153,33 @@ export function buildCoverage(session: AuditSession, parsed: ParsedChecklist): C
 const TARGET_LABEL: Record<AuditTarget, string> = { web: "Website", ios: "iOS", android: "Android" };
 
 const STATUS_LABEL: Record<CoverageStatus, string> = {
-  fail: "❌ Fail",
-  pass: "✅ Pass",
-  na: "➖ N/A: no such content",
-  "not-applicable": "🌐 Web only",
-  "scan-clear": "🔎 Scan clear — verify",
-  "not-tested": "⬜ Not tested",
+  fail: "❌ Failed",
+  pass: "✅ Passed under stated conditions",
+  na: "➖ Not applicable: no such content",
+  "not-applicable": "➖ Not applicable: web only",
+  blocked: "⊘ Blocked",
+  "scan-clear": "⬜ Untested (scan found nothing)",
+  "not-tested": "⬜ Untested",
 };
 
 /** One result per criterion across platforms, for summaries and the PDF. */
-export type CriterionResult = "pass" | "fail" | "na" | "platform-na" | "not-verified";
+export type CriterionResult = "pass" | "fail" | "na" | "platform-na" | "not-verified" | "blocked";
 
+/** The only statuses reports use. Not applicable is always shown with its reason. */
 export const RESULT_LABEL: Record<CriterionResult, string> = {
-  pass: "Pass",
-  fail: "Fail",
-  na: "N/A",
-  "platform-na": "Web only",
-  "not-verified": "Not yet verified",
+  pass: "Passed under stated conditions",
+  fail: "Failed",
+  na: "Not applicable",
+  "platform-na": "Not applicable (web only)",
+  "not-verified": "Untested",
+  blocked: "Blocked",
 };
 
 /**
  * Combine a criterion's platforms: it fails if it fails anywhere, passes once
  * every platform it applies to passes (or has no such content), is N/A or web
- * only when it is on every platform, and is otherwise not yet verified.
+ * only when it is on every platform, is blocked when every platform still open is
+ * blocked, and is otherwise untested.
  */
 export function criterionResult(row: CoverageRow): { result: CriterionResult; reason?: string; note?: string } {
   const entries = Object.entries(row.byTarget) as Array<[AuditTarget, CoverageCell]>;
@@ -175,7 +191,11 @@ export function criterionResult(row: CoverageRow): { result: CriterionResult; re
   if (cells.every((c) => c.status === "na" || c.status === "not-applicable")) {
     return { result: "na", reason: [...new Set(cells.filter((c) => c.status === "na").map((c) => c.reason))].join("; ") };
   }
-  if (cells.every((c) => c.status === "pass" || c.status === "na" || c.status === "not-applicable")) return { result: "pass" };
+  const met = (c: CoverageCell) => c.status === "pass" || c.status === "na" || c.status === "not-applicable";
+  if (cells.every(met)) return { result: "pass" };
+  if (cells.every((c) => met(c) || c.status === "blocked")) {
+    return { result: "blocked", reason: [...new Set(cells.filter((c) => c.status === "blocked").map((c) => c.reason))].join("; ") };
+  }
   return { result: "not-verified", note: on("pass").length ? `Passes on ${on("pass").join(", ")} so far` : undefined };
 }
 
@@ -191,7 +211,7 @@ export function levelResults(coverage: Coverage): LevelResult[] {
     .filter((level) => RANK[level] <= RANK[coverage.targetLevel])
     .map((level) => {
       const rows = coverage.rows.filter((r) => r.level === level);
-      const counts: Record<CriterionResult, number> = { pass: 0, fail: 0, na: 0, "platform-na": 0, "not-verified": 0 };
+      const counts: Record<CriterionResult, number> = { pass: 0, fail: 0, na: 0, "platform-na": 0, "not-verified": 0, blocked: 0 };
       for (const r of rows) counts[criterionResult(r).result]++;
       return { level, total: rows.length, counts };
     });
@@ -203,7 +223,9 @@ export interface Conformance {
   levels: string;
   pass: number;
   fail: number;
+  /** Untested. */
   notVerified: number;
+  blocked: number;
   /** Criteria that apply to the app: everything except N/A and web only, which count as met. */
   applicable: number;
   conformant: boolean;
@@ -216,6 +238,7 @@ export function conformance(coverage: Coverage): Conformance {
   const pass = sum("pass");
   const fail = sum("fail");
   const notVerified = sum("not-verified");
+  const blocked = sum("blocked");
   const names = levels.map((l) => l.level);
   return {
     level: coverage.targetLevel,
@@ -223,26 +246,34 @@ export function conformance(coverage: Coverage): Conformance {
     pass,
     fail,
     notVerified,
-    applicable: pass + fail + notVerified,
-    conformant: fail === 0 && notVerified === 0,
+    blocked,
+    applicable: pass + fail + notVerified + blocked,
+    conformant: fail === 0 && notVerified === 0 && blocked === 0,
   };
 }
 
 export const SCORE_NOT_A_PASS_MARK =
   "The accessibility score is not a pass mark. It measures how many issues remain, weighted by severity, so it can be 0 when a few shared fixes would clear most failures, or in the 90s while one failure still blocks conformance.";
 
+/** "; 2 failed, 5 untested and 1 blocked" — empty when every part is 0. */
+function listParts(parts: Array<string | 0>): string {
+  const list = parts.filter((p): p is string => Boolean(p));
+  if (!list.length) return "";
+  return `; ${list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0]}`;
+}
+
 /** "WCAG conformance is all or nothing: …" with this audit's numbers. */
 export function conformanceText(c: Conformance): string {
   const status = c.conformant
     ? `All ${c.applicable} applicable criteria pass.`
-    : `So far ${c.pass} of ${c.applicable} applicable criteria pass${c.fail ? `; ${c.fail} fail` : ""}${c.notVerified ? `${c.fail ? " and" : ";"} ${c.notVerified} ${c.notVerified === 1 ? "isn't" : "aren't"} verified yet` : ""}.`;
-  return `WCAG conformance is all or nothing. To meet Level ${c.level}, every applicable Level ${c.levels} criterion must pass. There is no partial pass. Criteria that don't apply (N/A or web only) count as met. ${status}`;
+    : `So far ${c.pass} of ${c.applicable} applicable criteria passed under the stated conditions${listParts([c.fail && `${c.fail} failed`, c.notVerified && `${c.notVerified} untested`, c.blocked && `${c.blocked} blocked`])}.`;
+  return `WCAG conformance is all or nothing. To conform to Level ${c.level}, every applicable Level ${c.levels} criterion must pass. There is no partial pass. Criteria that are not applicable count as met. ${status}`;
 }
 
 export function formatConformanceMarkdown(coverage: Coverage): string {
   const c = conformance(coverage);
   return [
-    `## WCAG ${c.level} conformance: ${c.conformant ? "met" : "not yet met"}`,
+    `## WCAG ${c.level} conformance: ${c.conformant ? "conforms under the stated conditions" : "doesn't conform yet"}`,
     "",
     conformanceText(c),
     "",
@@ -257,12 +288,12 @@ export function coverageSummaryLines(coverage: Coverage): string[] {
     const s = coverage.summary[t]!;
     const awaiting = coverage.rows.filter((r) => r.byTarget[t]?.status === "fail" && r.byTarget[t]!.unreviewed > 0).length;
     const parts = [
-      s.fail && `${s.fail} fail${awaiting ? ` (${awaiting} found only by the scan, not yet reviewed)` : ""}`,
-      s.pass && `${s.pass} pass`,
-      s.na && `${s.na} N/A (no such content)`,
-      s["scan-clear"] && `${s["scan-clear"]} scan clear (verify)`,
-      s["not-tested"] && `${s["not-tested"]} not tested`,
-      s["not-applicable"] && `${s["not-applicable"]} ${t === "web" ? "app only" : "web only"}`,
+      s.fail && `${s.fail} failed${awaiting ? ` (${awaiting} found only by the scan, not yet reviewed)` : ""}`,
+      s.pass && `${s.pass} passed under stated conditions`,
+      s.na && `${s.na} not applicable (no such content)`,
+      s.blocked && `${s.blocked} blocked`,
+      s["scan-clear"] + s["not-tested"] && `${s["scan-clear"] + s["not-tested"]} untested${s["scan-clear"] ? ` (${s["scan-clear"]} scan found nothing)` : ""}`,
+      s["not-applicable"] && `${s["not-applicable"]} not applicable (${t === "web" ? "app only" : "web only"})`,
     ].filter(Boolean);
     return `${TARGET_LABEL[t]}: ${parts.join(" · ")}`;
   });
@@ -271,8 +302,8 @@ export function coverageSummaryLines(coverage: Coverage): string[] {
 /** "Web only" on app platforms, "App only" on websites. */
 function statusLabel(status: CoverageStatus, targets: AuditTarget[]): string {
   if (status !== "not-applicable") return STATUS_LABEL[status];
-  if (targets.every((t) => t === "web")) return "📱 App only";
-  return targets.includes("web") ? "🌐 Web only / 📱 App only" : STATUS_LABEL[status];
+  if (targets.every((t) => t === "web")) return "➖ Not applicable: app only";
+  return targets.includes("web") ? "➖ Not applicable: web only / app only" : STATUS_LABEL[status];
 }
 
 export function formatCoverageMarkdown(coverage: Coverage): string {
@@ -289,7 +320,7 @@ export function formatCoverageMarkdown(coverage: Coverage): string {
   lines.push("");
   lines.push("Each criterion counted once across platforms: it fails if it fails on any platform, and passes once every platform it applies to passes.");
   lines.push("");
-  const order: CriterionResult[] = ["pass", "fail", "na", "platform-na", "not-verified"];
+  const order: CriterionResult[] = ["pass", "fail", "na", "platform-na", "not-verified", "blocked"];
   lines.push(`| Level | ${order.map((r) => RESULT_LABEL[r]).join(" | ")} | Criteria |`);
   lines.push(`| --- | ${order.map(() => "---:").join(" | ")} | ---: |`);
   for (const l of levelResults(coverage)) lines.push(`| ${l.level} | ${order.map((r) => l.counts[r]).join(" | ")} | ${l.total} |`);
@@ -305,7 +336,7 @@ export function formatCoverageMarkdown(coverage: Coverage): string {
   }
   lines.push("");
   lines.push(
-    "> **N/A: no such content** means testers marked the criterion's checks not applicable because the app has nothing it covers (ex: no audio or video). **Web only** means the criterion doesn't apply to native apps (ex: Bypass Blocks), so it isn't tested there. **Scan clear — verify** means an automated check covers this criterion and found nothing. Automated checks only see part of each criterion, so it still needs manual confirmation. **Not reviewed** next to a failure counts screens where the scan found the issue but no tester has tested the rest of that screen yet.",
+    "> Reports use five statuses. **Passed under stated conditions**: every check for the criterion was tested and none failed, under the conditions in the report. **Failed**: a finding maps to it. **Untested**: not every check has been done; *scan found nothing* means an automated check covers it and found nothing, which still needs manual confirmation. **Blocked**: the only checks left are on screens testers couldn't reach. **Not applicable**, with the reason: *no such content* means the app has nothing the criterion covers (ex: no audio or video); *web only* means it doesn't apply to native apps (ex: Bypass Blocks). **Not reviewed** next to a failure counts screens where the scan found the issue but no tester has tested the rest of that screen yet.",
   );
 
   for (const principle of Object.values(WCAG_PRINCIPLES)) {
@@ -320,6 +351,7 @@ export function formatCoverageMarkdown(coverage: Coverage): string {
       const cells = targets.map((t) => {
         const cell = r.byTarget[t]!;
         if (cell.status === "na") return `${STATUS_LABEL.na}${cell.reason ? ` (${cell.reason.replace(/ in the app$/, "")})` : ""}`;
+        if (cell.status === "blocked") return `${STATUS_LABEL.blocked}${cell.reason ? ` (${cell.reason.replace(/^Blocked: /, "")})` : ""}`;
         if (cell.status === "not-applicable") return statusLabel(cell.status, [t]);
         if (cell.status !== "fail") return STATUS_LABEL[cell.status];
         return `${STATUS_LABEL.fail} (${cell.findings})${cell.unreviewed ? ` · ${cell.unreviewed} not reviewed` : ""}`;

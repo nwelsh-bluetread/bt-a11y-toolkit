@@ -5,6 +5,7 @@ import {
   combineLighthouseResults,
   type LighthouseResult,
 } from "../src/integrations/lighthouse.js";
+import { computeOverallScore } from "../src/audit.js";
 import { sampleLhr } from "./fixtures.lighthouse.js";
 
 describe("lighthouseToFindings", () => {
@@ -43,8 +44,9 @@ describe("lighthouseToFindings", () => {
 describe("lighthouseToAssessment", () => {
   const assessment = lighthouseToAssessment(sampleLhr, { targetLevel: "AA" });
 
-  it("uses Lighthouse's own accessibility score as the overall score", () => {
-    expect(assessment.overallScore).toBe(82);
+  it("scores with the published formula, not Lighthouse's own score", () => {
+    expect(assessment.overallScore).toBe(computeOverallScore(assessment.findings));
+    expect(assessment.overallScore).not.toBe(82);
   });
 
   it("counts findings by severity", () => {
@@ -96,9 +98,8 @@ describe("combineLighthouseResults", () => {
     expect(combined.findings.every((f) => f.evidence?.page === "https://example.com/")).toBe(true);
   });
 
-  it("averages the per-page accessibility scores", () => {
-    // (82 + 100) / 2 = 91
-    expect(combined.overallScore).toBe(91);
+  it("scores every page's findings with the published formula, not an average of Lighthouse's page scores", () => {
+    expect(combined.overallScore).toBe(computeOverallScore(combined.findings));
   });
 
   it("aggregates counts across all pages", () => {

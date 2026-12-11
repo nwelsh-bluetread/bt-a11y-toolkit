@@ -13,7 +13,7 @@ repeatable technical portions (automated rules, scoring, reporting, Jira).
   the dev process.
 - **Phase 3 — Verification** — Re-test to confirm fixes; measure improvement;
   document remaining risks.
-- **Phase 4 — Ongoing Partnership** — Continuously monitor, test, and improve.
+- **Phase 4 — Ongoing Partnership** — Periodic retesting and improvement.
 
 ---
 
@@ -121,8 +121,8 @@ document status.
 3. Manual re-testing (screen readers, keyboard, mobile, responsive).
 4. Finding verification (resolved / reopened, evidence).
 5. Before & after analysis (counts by severity, scores, % resolved).
-6. Compliance assessment (current estimated conformance; note this is **not** an
-   official WCAG certification unless authorized).
+6. Conformance assessment (whether it conforms under the stated conditions;
+   this is technical findings, not a certification or legal opinion).
 7. Final verification report.
 8. Completion + client review.
 

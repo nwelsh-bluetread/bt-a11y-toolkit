@@ -10,7 +10,7 @@
  *
  * Re-running keeps answers already filled in to checklist.md.
  */
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, relative } from "node:path";
 import { CONTEXT_DIR } from "../context-check.js";
@@ -18,7 +18,8 @@ import { applyContext, mergeContexts, modalsByScreen, parseModals, parseNavigati
 import { MANUAL_CHECKLIST, TEST_MODES, TEST_PASSES, type AuditTarget, type ChecklistItem } from "../checklist.js";
 import { isReactNativeProject, RN_RULES, type CodeScanResult } from "../code-scan/react-native.js";
 import { FEATURE_LABEL, isFile, screensFromUrls, type ScreenDiscovery, type ScreenInfo } from "../code-scan/screens.js";
-import { detailsPdfPath } from "../pdf/summary.js";
+import { loadReportInfo } from "../pdf/report-info.js";
+import { buildSummaryData, detailsPdfPath, retestFindings } from "../pdf/summary.js";
 import { runQuickScan } from "../quick-scan.js";
 import { addKeyboardRun, loadKeyboardResults, writeKeyboardSummary } from "../keyboard/audit-run.js";
 import { runWarnings } from "../keyboard/summary.js";
@@ -29,9 +30,12 @@ import { keyboardResultsDir, screenReaderPaths } from "../screen-reader/paths.js
 import type { Assessment, Finding, Severity, WcagLevel } from "../types.js";
 import { findingOnSection, planChecklist, renderChecklist, renderScanDetails, withAddedScreens, type ParsedChecklist, type PlannedGroup } from "./checklist-md.js";
 import { browserStackStep, findBrowserStackCsvs } from "./browserstack.js";
+import { newRetest, readRetest, RETEST_LABEL, retestPath, saveRetest, type Retest, type RetestResult } from "./retest.js";
+import { applyReviews } from "./review.js";
 import type { Prompter } from "./prompts.js";
 import { SCANNERS, WEB_CHECKED, webScannersToRun, type ScannerId } from "./web-scanners.js";
 import {
+  buildSessionAssessment,
   checklistPath,
   installChecklistUi,
   loadChecklist,
@@ -93,6 +97,11 @@ export async function runWizard(deps: WizardDeps): Promise<void> {
       ? [
           { name: "Re-run the scans and refresh the checklist", value: "rerun", description: "Keeps answers already filled in to checklist.md" },
           { name: "Start a new audit", value: "new", description: "Replaces the saved setup and screen list" },
+          {
+            name: "Retest findings after fixes (optional)",
+            value: "retest",
+            description: "Record each finding as resolved, persisted, or not tested on a new build. Adds a Retest section to the PDF",
+          },
         ]
       : [{ name: "Full audit", value: "new", description: "Automated scans, then a per-screen manual checklist and report" }]),
     { name: "Quick scan of one web page", value: "quick", description: "Automated checks only (axe + Lighthouse) and a summary PDF. Doesn't touch the full audit" },
@@ -113,6 +122,10 @@ export async function runWizard(deps: WizardDeps): Promise<void> {
   }
   if (action === "kb") {
     await keyboardMenu(deps, session);
+    return;
+  }
+  if (action === "retest" && session) {
+    await retestFlow(deps, session);
     return;
   }
   if (action === "new") session = undefined;
@@ -168,6 +181,91 @@ async function quickScan(deps: WizardDeps): Promise<void> {
 }
 
 /** Sites behind a login: pick a saved sign-in for the automated page tests (only asked when some are saved). */
+/**
+ * Retest findings after fixes. Starting one snapshots the findings as they are now (with their
+ * IDs); each is then recorded as resolved, persisted, untested or blocked. Saved after every
+ * answer, so it can be finished later. Builds the PDF's Retest section.
+ */
+async function retestFlow(deps: WizardDeps, session: AuditSession): Promise<void> {
+  const { prompter: p, cwd, out } = deps;
+  const dir = join(cwd, SESSION_DIR);
+  // The findings as they stand now, the same way the report counts them.
+  const checklist = loadChecklist(cwd, session.screens.map((s) => s.name));
+  const reported = applyReviews(session, checklist).session;
+  const info = loadReportInfo(dir).info;
+  const data = buildSummaryData(reported, buildSessionAssessment(reported, checklist), checklist, {}, new Date(), info);
+  const currentIds = new Set(data.findings.map((f) => f.id));
+
+  let retest: Retest | undefined = readRetest(dir);
+  if (retest) {
+    const done = Object.values(retest.results).filter((r) => r.result).length;
+    const total = Object.keys(retest.results).length;
+    const what = await p.select(`There's a retest of ${retest.build} (${retest.date}): ${done} of ${total} findings recorded.`, [
+      { name: "Continue it", value: "continue" },
+      { name: "Start a new retest", value: "new", description: "Replaces it, starting from the findings as they are now" },
+      { name: "Remove it", value: "remove", description: "The PDF won't have a Retest section" },
+    ]);
+    if (what === "remove") {
+      unlinkSync(retestPath(dir));
+      out(green("✓ Retest removed."));
+      return;
+    }
+    if (what === "new") retest = undefined;
+  }
+
+  if (!retest) {
+    const findings = retestFindings(data);
+    if (!findings.length) {
+      out("There are no findings to retest.");
+      return;
+    }
+    out(dim("Retest the findings on the fixed build. Each one is recorded as resolved, persisted, or not tested."));
+    const build = await p.input("Build retested (version and build number):", { required: true });
+    const date = await p.input("Date of the retest (YYYY-MM-DD):", {
+      default: new Date().toISOString().slice(0, 10),
+      required: true,
+      validate: (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v.trim()) && !Number.isNaN(Date.parse(`${v.trim()}T00:00:00Z`)) ? true : "Use a date like 2026-12-15"),
+    });
+    const setups = info ? [...info.setups.map((x) => `${x.browser} + ${x.assistiveTech} on ${x.platform}`), info.environment].join("; ") : undefined;
+    const conditions = await p.input("Conditions (browsers, assistive technology, environment):", { ...(setups ? { default: setups } : {}), required: true });
+    const chosen = await p.checkbox(
+      "Findings to retest:",
+      findings.map((f) => ({ name: `${f.id} · ${f.severity} · ${f.title}`, value: f.id, checked: true })),
+      { required: true },
+    );
+    retest = newRetest({ findings, score: data.overallScore, scope: data.scopeFingerprint!, date: date.trim(), build: build.trim(), conditions: conditions.trim() });
+    for (const id of chosen) retest.results[id] = { result: "" };
+    saveRetest(dir, retest);
+  }
+
+  const byId = new Map(retest.findings.map((f) => [f.id, f]));
+  const pending = Object.entries(retest.results).filter(([, r]) => !r.result).map(([id]) => id);
+  for (const [i, id] of pending.entries()) {
+    const f = byId.get(id)!;
+    const hint = currentIds.has(id) ? "still in the current findings" : "no longer in the current findings";
+    const result = await p.select<RetestResult | "later">(`(${i + 1}/${pending.length}) ${id} · ${f.title} ${dim(`(${hint})`)}`, [
+      { name: RETEST_LABEL.resolved, value: "resolved" },
+      { name: RETEST_LABEL.persisted, value: "persisted" },
+      { name: RETEST_LABEL.untested, value: "untested" },
+      { name: RETEST_LABEL.blocked, value: "blocked" },
+      { name: "Finish later", value: "later", description: "Saves what's recorded so far and stops" },
+    ]);
+    if (result === "later") break;
+    const note = await p.input("Note (optional, Enter to skip):");
+    retest.results[id] = { result, ...(note.trim() ? { note: note.trim() } : {}) };
+    saveRetest(dir, retest);
+  }
+
+  const left = Object.values(retest.results).filter((r) => !r.result).length;
+  out("");
+  out(green(`✓ Retest saved: ${retestPath(dir)}`));
+  out(
+    left
+      ? `${left} finding${left === 1 ? "" : "s"} still to record. Choose "Retest findings" again to finish; the PDF waits until then.`
+      : `Next: update the checklist for what you retested, then run ${bold("npx bt-a11y report")}. The PDF gets a Retest section.`,
+  );
+}
+
 async function signInStep(deps: WizardDeps, session: AuditSession): Promise<void> {
   const saved = listSessions(screenReaderPaths(deps.cwd).sessions);
   if (saved.length === 0) return;
@@ -461,10 +559,10 @@ async function setup(deps: WizardDeps, ctx: NavigationContext): Promise<AuditSes
     { name: "Both", value: "both" },
   ]);
   const targetLevel = await p.select<WcagLevel>(
-    "Target WCAG compliance level?",
+    "Target WCAG conformance level?",
     [
       { name: "A", value: "A", description: "Minimum — removes the most severe barriers" },
-      { name: "AA (recommended)", value: "AA", description: "The legal/industry standard (ADA, Section 508, EN 301 549)" },
+      { name: "AA (recommended)", value: "AA", description: "The usual target. Includes all of Level A" },
       { name: "AAA", value: "AAA", description: "Enhanced — rarely required for a whole product" },
     ],
     { default: "AA" },

@@ -8,13 +8,13 @@ import { wcag } from "../src/wcag.js";
 // The GUI's parser/serializer is the "// <core>" block of the HTML: plain JS, no DOM.
 const html = readFileSync(new URL("../assets/checklist-ui/checklist.html", import.meta.url), "utf8");
 const core = html.slice(html.indexOf("// <core>"), html.indexOf("// </core>"));
-interface Issue { text: string; severity: string; component?: string }
+interface Issue { text: string; severity: string; component?: string; details?: Record<string, string> }
 interface Check { type: "check"; mark: string; slug: string; unreviewed: boolean; issues: Issue[]; notes: string[]; dirty: boolean; screen: { name: string; platform: string } }
 interface Doc {
   screens: Array<{ name: string; platform: string; section: string }>;
   checks: Check[];
   platforms: string[];
-  other: { dirty: boolean; entries: Array<{ item?: { platforms: string[]; screen: string; wcag: string; text: string; severity: string; component?: string } }> };
+  other: { dirty: boolean; entries: Array<{ item?: { platforms: string[]; screen: string; wcag: string; text: string; severity: string; component?: string; details?: Record<string, string> } }> };
 }
 const ui = new Function(`${core}; return { parseDoc, serialize, screenStatus, answerDiff, addPage, removePage };`)() as {
   addPage(text: string, name: string, platforms: string[]): { text?: string; name?: string; error?: string };
@@ -389,5 +389,40 @@ describe("checklist GUI — per-project storage", () => {
     const idOf = (dir: string) => read(installChecklistUi(dir), "utf8").match(/const AUDIT_ID = (.+);/)?.[1];
     expect(JSON.parse(idOf(a)!)).toBe(join(a, "a11y-audit"));
     expect(idOf(a)).not.toBe(idOf(b));
+  });
+});
+
+describe("checklist GUI report fields", () => {
+  const withFields = md.replace(
+    /- \[ \] (\*\*4\.1\.2\*\* .*`sr-name-role-value`)/,
+    "- [!] $1: Close button has no name (critical)\n    Role: Patient\n    Evidence: shots/close.png\n  - Menu has no name (high)",
+  );
+
+  it("reads field lines as details of the issue above, not as more issues", () => {
+    const doc = ui.parseDoc(withFields);
+    const c = doc.checks.find((x) => x.mark === "!" && x.slug === "sr-name-role-value")!;
+    expect(c.issues).toEqual([
+      { text: "Close button has no name", severity: "critical", details: { role: "Patient", evidence: "shots/close.png" } },
+      { text: "Menu has no name", severity: "high" },
+    ]);
+  });
+
+  it("writes edited details back in the format the CLI reads", () => {
+    const doc = ui.parseDoc(withFields);
+    const c = doc.checks.find((x) => x.mark === "!" && x.slug === "sr-name-role-value")!;
+    c.issues[1]!.details = { owner: "Mobile team", step: "" };
+    c.dirty = true;
+    const out = ui.serialize(doc);
+    expect(out).toContain("  - Menu has no name (high)\n    Owner: Mobile team");
+    const row = parseChecklist(out).rows.find((r) => r.status === "fail" && r.itemId === "sr-name-role-value")!;
+    expect(row.issues.map((i) => i.details)).toEqual([{ role: "Patient", evidence: "shots/close.png" }, { owner: "Mobile team" }]);
+  });
+
+  it("keeps details on Other findings", () => {
+    const doc = ui.parseDoc(`${md}\n- [!] iOS · Login · 1.4.3 · Subtitle is grey (medium)\n    Why: Unreadable in sunlight\n`);
+    const entry = doc.other.entries.find((e) => e.item?.text === "Subtitle is grey")!;
+    expect(entry.item!.details).toEqual({ why: "Unreadable in sunlight" });
+    doc.other.dirty = true;
+    expect(ui.serialize(doc)).toContain("- [!] iOS · Login · 1.4.3 · Subtitle is grey (medium)\n    Why: Unreadable in sunlight");
   });
 });

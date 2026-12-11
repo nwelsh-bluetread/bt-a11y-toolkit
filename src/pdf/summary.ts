@@ -11,15 +11,19 @@
  * generated value — e.g. a hand-written `keyTakeaway`, `title`, or `phases`.
  */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MANUAL_CHECKLIST, type AuditTarget } from "../checklist.js";
 import type { ScreenInfo } from "../code-scan/screens.js";
-import { SEVERITY_MEANING, SEVERITY_NOTE, severitySourcesFor } from "../severity.js";
-import type { Assessment, Finding, Severity } from "../types.js";
+import { SCORE_FORMULA } from "../audit.js";
+import { SEVERITY_MEANING, SEVERITY_NOTE, SEVERITY_SOURCES, severitySourcesFor } from "../severity.js";
+import type { Assessment, Finding, FindingDetails, Severity } from "../types.js";
 import { WCAG } from "../wcag.js";
 import type { ParsedChecklist } from "../wizard/checklist-md.js";
+import { EXCLUSION_TYPES, type ReportInfo, type Setup } from "./report-info.js";
+import { retestSection, retestStatusFor, scopeFingerprint, type Retest, type RetestFinding, type RetestSection } from "../wizard/retest.js";
 import { buildCoverage, conformance, conformanceText, criterionResult, levelResults, SCORE_NOT_A_PASS_MARK, type CriterionResult } from "../wizard/coverage.js";
 import { buildQuickWins, effortText, impactText, quickWinTitle, topQuickWins } from "../wizard/quick-wins.js";
 import { blockedScreens, type AuditSession } from "../wizard/session.js";
@@ -42,6 +46,14 @@ export interface SummaryFinding {
   component?: string;
   description: string;
   remediation?: string;
+  /** Stable ID, shared by every finding in a group: "F-3A9C1E". Hashed from the group, so it's the same on every run. */
+  id?: string;
+  /** The report fields (step, role, setup, task, expected, evidence, why, owner): what a tester recorded, or how an automated finding was found. */
+  details?: FindingDetails;
+  /** How it was set: a tester's own reason, or the tool's rating. */
+  severityFrom?: string;
+  /** Retest status and date. "Not retested" until a retest records one. */
+  retest?: string;
 }
 
 /** The renderer's input schema (see the a11y-report-pdf skill). */
@@ -55,6 +67,14 @@ export interface SummaryData {
   pageNoun: string;
   preparedBy: string;
   overallScore: number;
+  /** WCAG version the criteria are from. */
+  wcagVersion?: string;
+  /** The build tested (report-info.json), printed on every finding. */
+  build?: string;
+  /** The published scoring formula (audit.ts SCORE_FORMULA), printed under the score breakdown. */
+  scoreFormula?: string;
+  /** "quick-scan": an automated one-page scan, which has no cover statement. */
+  kind?: "quick-scan";
   scoreNote?: string;
   levelPassing?: Partial<Record<string, number>>;
   levelNote?: string;
@@ -86,8 +106,37 @@ export interface SummaryData {
   sharedComponentsMore?: number;
   /** Screens testers couldn't test, listed in the PDF's detailed results. */
   blockedScreens?: Array<{ screen: string; platforms: string[]; reason: string; open: number }>;
+  /** The cover statement and the scope and conditions tables it cites, from report-info.json. */
+  statement?: Statement;
+  /** The optional retest section, from retest.json. */
+  retest?: RetestSection;
+  /** Hash of what the score depends on (level, pages, and report-info's scope), for the retest's before/after guard. */
+  scopeFingerprint?: string;
   footer: string;
   [override: string]: unknown;
+}
+
+/** The cover statement (legal wording, filled in) and Tables 1 and 2. */
+export interface Statement {
+  /** "internal": the organization built and assessed its own product (internal validation). */
+  kind: "internal" | "client";
+  organization: string;
+  /** YYYY-MM-DD, inclusive. */
+  dates: { start: string; end: string };
+  /** The cover paragraph, word for word, with every blank filled in. */
+  text: string;
+  /** Internal validation only: who built and who assessed the product. */
+  disclosure?: string;
+  /** Table 1. */
+  scope: Array<{ label: string; items: string[] }>;
+  /** Table 2. */
+  setups: Setup[];
+  methods: { automated: string[]; manual: string[] };
+  /** "Generated test records only. Test accounts: …" */
+  testData: string;
+  /** Everything not tested: excluded items and blocked screens. All are reported as untested. */
+  exclusions: Array<{ item: string; type: string; reason: string; effect: string }>;
+  signoff: Array<{ label: string; name: string; role: string; date: string }>;
 }
 
 const TARGET_LABEL: Record<AuditTarget, string> = { web: "Web", ios: "iOS", android: "Android" };
@@ -104,9 +153,14 @@ export function buildSummaryData(
   checklist: ParsedChecklist,
   overrides: Record<string, unknown> = {},
   now = new Date(),
+  info?: ReportInfo,
+  retest?: Retest,
 ): SummaryData {
   const { project, screens } = session;
-  const findings = mergeManualIntoScan(assessment.findings.map((f) => toSummaryFinding(f, screens, project.targets)));
+  const findings = withIds(mergeManualIntoScan(assessment.findings.map((f) => toSummaryFinding(f, screens, project.targets)))).map((f) => {
+    const status = retestStatusFor(retest, f.id!);
+    return status ? { ...f, retest: status } : f;
+  });
   const counts = assessment.counts;
 
   const blocked = blockedScreens(checklist);
@@ -128,6 +182,7 @@ export function buildSummaryData(
     .join(" + ");
 
   const answered = checklist.rows.filter((r) => r.status !== "open").length;
+  const fingerprint = scopeFingerprint({ level: project.targetLevel, pages: tested.map((s) => s.url ?? s.name), info });
   const coverage = buildCoverage(session, checklist);
   const tools = [...new Set(session.automated.map((r) => TOOL_LABEL[r.tool] ?? r.tool))];
 
@@ -138,8 +193,13 @@ export function buildSummaryData(
     targetLevel: project.targetLevel,
     scope: `${scope || "App"}${blocked.length ? " tested" : ""} · ${platforms}`,
     pageNoun: pages && !mobile ? "page" : mobile && !pages ? "screen" : "screen/page",
-    preparedBy: "AllScreens Accessibility",
+    preparedBy: info ? `${info.preparedBy.name}, ${info.preparedBy.role}` : "BlueTread",
     overallScore: assessment.overallScore,
+    scoreFormula: SCORE_FORMULA,
+    scopeFingerprint: fingerprint,
+    ...(retest ? { retest: retestSection(retest, { score: assessment.overallScore, scope: fingerprint }) } : {}),
+    wcagVersion: "2.2",
+    ...(info ? { build: info.build.trim() } : {}),
     ...(Object.keys(assessment.wcag).length
       ? {
           levelPassing: assessment.wcag,
@@ -168,15 +228,80 @@ export function buildSummaryData(
     ...(blocked.length
       ? { blockedScreens: blocked.map((b) => ({ screen: b.screen, platforms: b.platforms.map((t) => TARGET_LABEL[t]), reason: b.reasons.join("; "), open: b.open })) }
       : {}),
+    ...(info
+      ? {
+          auditDate: info.dates.end,
+          statement: buildStatement(info, {
+            level: project.targetLevel,
+            pages: tested.map((s) => (s.url ? `${s.name} (${s.url})` : s.name)),
+            blocked: blocked.map((b) => ({ item: `${b.screen} (${b.platforms.map((t) => TARGET_LABEL[t]).join(", ")})`, reason: b.reasons.join("; ") || "Couldn't be reached or tested" })),
+            automated: session.automated.map((r) => `${TOOL_LABEL[r.tool] ?? r.tool} (run ${r.ranAt.slice(0, 10)})`),
+            manual: [
+              `Manual checklist review: ${answered} of ${checklist.rows.length} checks completed`,
+              ...(session.screenReader?.workflows.length ? [`Scripted screen reader workflows: ${session.screenReader.workflows.length}`] : []),
+            ],
+          }),
+        }
+      : {}),
     footer:
       `Automated checks (${tools.length ? tools.join(", ") : "none run"}) cover only part of WCAG. ` +
       `Findings marked "manual" come from hands-on screen reader and device testing (${answered} of ${checklist.rows.length} checklist checks completed). ` +
       "Full conformance requires manual review of every flow.",
   };
-  return { ...data, ...overrides };
+  // The cover statement, its tables and the score formula are fixed wording: overrides can't replace them.
+  const { statement: _s, scoreFormula: _f, kind: _k, retest: _r, scopeFingerprint: _p, ...allowed } = overrides;
+  return { ...data, ...allowed };
 }
 
-const STATUS_TEXT: Record<string, string> = { fail: "Fail", pass: "Pass", na: "N/A", "scan-clear": "Not verified", "not-tested": "Not tested yet", "not-applicable": "Web only" };
+const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/** The cover paragraph and Tables 1 and 2. The paragraph is the approved legal wording: change it only with legal sign-off. */
+export function buildStatement(
+  info: ReportInfo,
+  audit: { level: string; pages: string[]; blocked: Array<{ item: string; reason: string }>; automated: string[]; manual: string[] },
+): Statement {
+  const { start, end } = info.dates;
+  const when = start === end ? `On ${fmtDay(start)}` : `Between ${fmtDay(start)} and ${fmtDay(end)}`;
+  const org = info.organization.trim();
+  const text =
+    `${when}, ${org} assessed ${info.build.trim()} (${info.environment.trim()}) against WCAG 2.2 Level ${audit.level} ` +
+    "for the pages, roles, languages and workflows in Table 1. Table 2 identifies the browser and assistive-technology combinations used, " +
+    "manual and automated methods, and exclusions. Findings describe the conditions observed. Untested functions and later releases " +
+    "require separate assessment. This report provides technical findings for the stated scope. It provides no legal opinion or certification.";
+  const product = info.internal ? info.internal.product.trim() : undefined;
+  const person = (label: string, p: { name: string; role: string; date: string }) => ({ label, name: p.name.trim(), role: p.role.trim(), date: p.date });
+  return {
+    kind: product ? "internal" : "client",
+    organization: org,
+    dates: { start, end },
+    text,
+    ...(product ? { disclosure: `${org} developed ${product} and performed this assessment. This is an internal validation, not an independent audit or certification.` } : {}),
+    scope: [
+      { label: "Pages and screens", items: audit.pages },
+      { label: "Roles", items: info.roles },
+      { label: "Languages", items: info.languages },
+      { label: "Workflows", items: info.workflows },
+    ],
+    setups: info.setups,
+    testData: `Generated test records only; no real patient or customer data. Test accounts: ${info.testData.accounts.map((a) => a.trim()).join(", ")}.`,
+    methods: { automated: audit.automated, manual: [...audit.manual, ...(info.manualMethods ?? [])] },
+    exclusions: [
+      ...info.exclusions.map((x) => ({ item: x.item, type: EXCLUSION_TYPES[x.type], reason: x.reason, effect: x.effect })),
+      ...audit.blocked.map((b) => ({ ...b, type: "Blocked screen", effect: "Any workflow step on this screen wasn't tested." })),
+    ],
+    signoff: [person("Prepared by", info.preparedBy), ...(info.reviewedBy ? [person("Reviewed and approved by", info.reviewedBy)] : [])],
+  };
+}
+
+const STATUS_TEXT: Record<string, string> = {
+  fail: "Failed",
+  pass: "Passed under stated conditions",
+  na: "Not applicable",
+  blocked: "Blocked",
+  "scan-clear": "Untested",
+  "not-tested": "Untested",
+  "not-applicable": "Not applicable (web only)",
+};
 
 function platformSummary(
   session: AuditSession,
@@ -195,9 +320,10 @@ function platformSummary(
         { label: "Issues found", values: s.map((x) => x.findings.total) },
         { label: "Critical / high", values: s.map((x) => `${x.findings.critical} / ${x.findings.high}`) },
         { label: "Checklist checks done", values: s.map((x) => `${x.checks.answered} of ${x.checks.total}`) },
-        { label: "WCAG criteria failing", values: s.map((x) => x.criteria.fail) },
-        { label: "WCAG criteria passing", values: s.map((x) => x.criteria.pass) },
-        { label: "Not tested yet", values: s.map((x) => x.criteria["not-tested"] + x.criteria["scan-clear"]) },
+        { label: "WCAG criteria failed", values: s.map((x) => x.criteria.fail) },
+        { label: "WCAG criteria passed under stated conditions", values: s.map((x) => x.criteria.pass) },
+        { label: "WCAG criteria untested", values: s.map((x) => x.criteria["not-tested"] + x.criteria["scan-clear"]) },
+        ...(s.some((x) => x.criteria.blocked) ? [{ label: "WCAG criteria blocked", values: s.map((x) => x.criteria.blocked) }] : []),
         ...(s.some((x) => x.blocked) ? [{ label: "Blocked screens", values: s.map((x) => x.blocked) }] : []),
       ],
       summary: `${c.shared} problem${c.shared === 1 ? " was" : "s were"} found on both platforms; ${c.targets
@@ -282,7 +408,73 @@ function toSummaryFinding(f: Finding, screens: ScreenInfo[], targets: AuditTarge
     ...(component ? { component } : {}),
     description: f.description || title,
     ...(f.remediation ? { remediation: f.remediation } : {}),
+    details: findingDetails(f, file, lines, page),
+    severityFrom: severityFrom(f),
+    retest: "Not retested",
   };
+}
+
+/** One entry per finding group, as a retest snapshots them. */
+export function retestFindings(data: SummaryData): RetestFinding[] {
+  const byId = new Map<string, RetestFinding>();
+  const rank: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  for (const f of data.findings) {
+    const id = f.id!;
+    const g = byId.get(id) ?? { id, title: f.component ? `'${f.component}' component` : f.title, severity: f.severity, wcag: [], pages: [] };
+    if (rank[f.severity] < rank[g.severity]) g.severity = f.severity;
+    for (const w of f.wcag) if (!g.wcag.includes(w)) g.wcag.push(w);
+    for (const p of f.pages) if (!g.pages.includes(p)) g.pages.push(p);
+    byId.set(id, g);
+  }
+  return [...byId.values()].sort((a, b) => rank[a.severity] - rank[b.severity] || a.id.localeCompare(b.id));
+}
+
+/** What setup found an automated finding, for the Setup field. Manual findings use what the tester wrote. */
+const AUTOMATED_SETUP: Record<string, string> = {
+  axe: "axe-core (automated)",
+  lighthouse: "Lighthouse (automated, headless Chrome)",
+  "rn-code-scan": "Source code scan (automated)",
+  keyboard: "Keyboard test (automated, Chrome)",
+  voiceover: "VoiceOver on macOS (scripted run)",
+  "voiceover-ai": "VoiceOver on macOS (scripted run, AI review)",
+  browserstack: "BrowserStack App Accessibility (automated)",
+  device: "Measured on an Android device (automated)",
+};
+
+/** A tester's fields, plus what the toolkit knows for automated findings: the tool as the setup, the code or element as the evidence. */
+function findingDetails(f: Finding, file: string | undefined, lines: number[], page: string | undefined): FindingDetails {
+  const d: FindingDetails = { ...f.details };
+  if (!d.setup && f.source && f.source !== "manual") d.setup = AUTOMATED_SETUP[f.source] ?? `${f.source} (automated)`;
+  if (!d.evidence) {
+    if (file) d.evidence = `${file}${lines.length ? `:${lines.slice(0, 10).join(", ")}` : ""}`;
+    else if (f.source !== "manual" && f.nodeId && f.nodeId !== page) d.evidence = `Element ${f.nodeId}${page ? ` on ${page}` : ""}`;
+  }
+  return d;
+}
+
+/** Why the finding has its severity: the tester's reason, or which tool rating set it. */
+function severityFrom(f: Finding): string {
+  const why = f.details?.why?.trim();
+  if (why) return why;
+  if (f.source === "manual" || !f.source) return "Tester's judgement; no reason recorded.";
+  const src = SEVERITY_SOURCES.find((s) => s.key === f.source);
+  return src ? `${src.source}: ${src.how}` : `Set by ${f.source}.`;
+}
+
+/** Give every group a stable ID, hashed from what identifies it (rule, check and title, or component). */
+function withIds(findings: SummaryFinding[]): SummaryFinding[] {
+  const taken = new Map<string, string>();
+  const idFor = (group: string) => {
+    for (let len = 6; ; len += 2) {
+      const id = `F-${createHash("sha1").update(group).digest("hex").slice(0, len).toUpperCase()}`;
+      const owner = taken.get(id);
+      if (!owner || owner === group) {
+        taken.set(id, group);
+        return id;
+      }
+    }
+  };
+  return findings.map((f) => ({ ...f, id: idFor(f.group) }));
 }
 
 const CHECKS = new Map(MANUAL_CHECKLIST.map((i) => [i.id, i]));
@@ -317,7 +509,7 @@ export function mergeManualIntoScan(findings: SummaryFinding[]): SummaryFinding[
 }
 
 function keyTakeaway(findings: SummaryFinding[], counts: Record<Severity, number>, platforms: string): string {
-  if (findings.length === 0) return `No accessibility issues found so far on ${platforms}. Finish the manual checklist before treating this as conformant.`;
+  if (findings.length === 0) return `No accessibility issues found so far on ${platforms}. Finish the manual checklist before drawing any conclusion about conformance.`;
   const worst = [...findings].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])[0]!;
   const serious = counts.critical + counts.high;
   const lead = serious

@@ -211,10 +211,8 @@ export function lighthouseToAssessment(
     generatedAt: new Date().toISOString(),
     platform: "web",
     targetLevel,
-    overallScore:
-      typeof lhr.categories?.accessibility?.score === "number"
-        ? Math.round(lhr.categories.accessibility.score * 100)
-        : computeOverallScore(findings, 100),
+    // Always our published formula, never Lighthouse's own score, so every report's score can be recomputed the same way.
+    overallScore: computeOverallScore(findings),
     counts: countBySeverity(findings),
     wcag,
     categories,
@@ -254,7 +252,6 @@ export function combineLighthouseResults(
   const targetLevel = options.targetLevel ?? "AA";
 
   const allFindings: Finding[] = [];
-  const perPageScores: number[] = [];
   const levelStats: Record<WcagLevel, { passed: number; evaluated: number }> = {
     A: { passed: 0, evaluated: 0 },
     AA: { passed: 0, evaluated: 0 },
@@ -270,9 +267,6 @@ export function combineLighthouseResults(
         evidence: { ...finding.evidence, page: page.url },
       });
     }
-
-    const score = page.lhr.categories?.accessibility?.score;
-    if (typeof score === "number") perPageScores.push(Math.round(score * 100));
 
     const refs = page.lhr.categories?.accessibility?.auditRefs ?? [];
     const auditIds = refs.length > 0 ? refs.map((r) => r.id) : Object.keys(page.lhr.audits);
@@ -314,10 +308,8 @@ export function combineLighthouseResults(
     }))
     .sort((a, b) => a.score - b.score);
 
-  const overallScore =
-    perPageScores.length > 0
-      ? Math.round(perPageScores.reduce((a, b) => a + b, 0) / perPageScores.length)
-      : computeOverallScore(allFindings, 100);
+  // Our published formula over every page's findings, not an average of Lighthouse's page scores.
+  const overallScore = computeOverallScore(allFindings);
 
   return {
     generatedAt: new Date().toISOString(),

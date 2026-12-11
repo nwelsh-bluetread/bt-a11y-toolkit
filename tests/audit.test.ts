@@ -39,7 +39,17 @@ describe("runAudit", () => {
 
 describe("computeOverallScore", () => {
   it("returns 100 with no findings", () => {
-    expect(computeOverallScore([], 50)).toBe(100);
+    expect(computeOverallScore([])).toBe(100);
+  });
+
+  it("subtracts 10/5/2/0.5 per critical/high/medium/low finding, unrounded", () => {
+    const sev = (s: Finding["severity"], n: number) => Array.from({ length: n }, () => ({ severity: s }));
+    // 100 − (10×2 + 5×3 + 2×4 + 0.5×1) = 56.5
+    expect(computeOverallScore([...sev("critical", 2), ...sev("high", 3), ...sev("medium", 4), ...sev("low", 1)])).toBe(56.5);
+  });
+
+  it("never goes below 0", () => {
+    expect(computeOverallScore(Array.from({ length: 11 }, () => ({ severity: "critical" as const })))).toBe(0);
   });
 });
 

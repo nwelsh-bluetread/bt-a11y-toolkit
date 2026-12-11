@@ -42,7 +42,7 @@ export function formatConsole(assessment: Assessment): string {
   const lines: string[] = [];
   lines.push("Accessibility Assessment");
   lines.push("────────────────────────────");
-  lines.push(`Overall Score: ${overallScore}%`);
+  lines.push(`Overall Score: ${overallScore}/100`);
   lines.push(`Critical: ${counts.critical}`);
   lines.push(`High: ${counts.high}`);
   lines.push(`Medium: ${counts.medium}`);
@@ -87,7 +87,7 @@ export function formatMarkdown(assessment: Assessment): string {
   lines.push(`- **Generated:** ${generatedAt}`);
   lines.push(`- **Platform:** ${assessment.platforms ? platformNames(assessment.platforms) : platform}`);
   lines.push(`- **Target WCAG level:** ${targetLevel}`);
-  lines.push(`- **Overall score:** ${overallScore}%`);
+  lines.push(`- **Overall score:** ${overallScore}/100 (100 − 10 per critical, 5 per high, 2 per medium, 0.5 per low finding)`);
   lines.push("");
 
   lines.push(`## Summary`);

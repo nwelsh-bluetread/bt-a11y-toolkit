@@ -78,7 +78,7 @@ describe("runQuickScan", () => {
     const md = readFileSync(result!.markdown, "utf8");
     expect(md).toMatch(/^# Accessibility Quick Scan — example\.com/);
     expect(md).toContain("automated checks only (axe-core, Lighthouse) of https://example.com/pricing");
-    expect(md).toMatch(/## WCAG AA conformance: not yet met/);
+    expect(md).toMatch(/## WCAG AA conformance: doesn't conform yet/);
 
     const data = JSON.parse(readFileSync(result!.json, "utf8"));
     expect(data).toMatchObject({ title: "example.com", scope: "1 page · https://example.com/pricing", pageNoun: "page", targetLevel: "AA" });

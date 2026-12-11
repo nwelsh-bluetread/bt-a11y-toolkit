@@ -73,14 +73,14 @@ describe("buildCoverage", () => {
     );
     const coverage = buildCoverage(s, parsed);
     expect(coverage.rows.find((r) => r.id === "4.1.2")!.byTarget.ios).toMatchObject({ status: "fail", unreviewed: 1 });
-    expect(formatCoverageMarkdown(coverage)).toMatch(/4\.1\.2 Name, Role, Value \| A \| ⬜ Not tested \| ❌ Fail \(1\) · 1 not reviewed/);
-    expect(coverageSummaryLines(coverage)[1]).toMatch(/^iOS: 1 fail \(1 found only by the scan, not yet reviewed\)/);
+    expect(formatCoverageMarkdown(coverage)).toMatch(/4\.1\.2 Name, Role, Value \| A \| ⬜ Untested \| ❌ Failed \(1\) · 1 not reviewed/);
+    expect(coverageSummaryLines(coverage)[1]).toMatch(/^iOS: 1 failed \(1 found only by the scan, not yet reviewed\)/);
   });
 
   it("summarizes counts per platform", () => {
     const [web, ios] = coverageSummaryLines(buildCoverage(session(), emptyChecklist()));
-    expect(web).toBe("Website: 55 not tested");
-    expect(ios).toMatch(/^iOS: \d+ not tested · 3 web only$/);
+    expect(web).toBe("Website: 55 untested");
+    expect(ios).toMatch(/^iOS: \d+ untested · 3 not applicable \(web only\)$/);
   });
 
   it("says why a criterion is N/A: no such content, or web only", () => {
@@ -115,9 +115,9 @@ describe("criterion results by level", () => {
     expect(aa).toMatchObject({ level: "AA", counts: { "platform-na": 2 } });
     expect(a!.counts.pass + a!.counts.fail + a!.counts.na + a!.counts["platform-na"] + a!.counts["not-verified"]).toBe(31);
     const md = formatCoverageMarkdown(coverage);
-    expect(md).toContain("| Level | Pass | Fail | N/A | Web only | Not yet verified | Criteria |");
-    expect(md).toContain("➖ N/A: no such content (No audio/video)");
-    expect(md).toContain("| 2.4.1 Bypass Blocks | A | 🌐 Web only |");
+    expect(md).toContain("| Level | Passed under stated conditions | Failed | Not applicable | Not applicable (web only) | Untested | Blocked | Criteria |");
+    expect(md).toContain("➖ Not applicable: no such content (No audio/video)");
+    expect(md).toContain("| 2.4.1 Bypass Blocks | A | ➖ Not applicable: web only |");
   });
 
   it("treats conformance as all or nothing, with N/A and web only counted as met", () => {
@@ -127,11 +127,28 @@ describe("criterion results by level", () => {
     expect(c).toMatchObject({ level: "AA", levels: "A and AA", fail: 1, conformant: false });
     // Everything except N/A and web only has to pass.
     expect(c.applicable).toBe(a!.total + aa!.total - a!.counts.na - a!.counts["platform-na"] - aa!.counts.na - aa!.counts["platform-na"]);
-    expect(c.pass + c.fail + c.notVerified).toBe(c.applicable);
-    expect(conformanceText(c)).toMatch(/^WCAG conformance is all or nothing: to meet Level AA, every applicable Level A and AA criterion must pass\./);
-    expect(conformanceText({ ...c, pass: c.applicable, fail: 0, notVerified: 0, conformant: true })).toContain(`All ${c.applicable} applicable criteria pass.`);
-    expect(formatConformanceMarkdown(coverage)).toContain("## WCAG AA conformance: not yet met");
+    expect(c.pass + c.fail + c.notVerified + c.blocked).toBe(c.applicable);
+    expect(conformanceText(c)).toMatch(/^WCAG conformance is all or nothing\. To conform to Level AA, every applicable Level A and AA criterion must pass\./);
+    expect(conformanceText(c)).toMatch(/So far 1 of \d+ applicable criteria passed under the stated conditions; 1 failed and \d+ untested\.$/);
+    expect(conformanceText({ ...c, pass: c.applicable, fail: 0, notVerified: 0, blocked: 0, conformant: true })).toContain(`All ${c.applicable} applicable criteria pass.`);
+    expect(formatConformanceMarkdown(coverage)).toContain("## WCAG AA conformance: doesn't conform yet");
     expect(formatConformanceMarkdown(coverage)).toContain("is not a pass mark");
+  });
+});
+
+describe("blocked screens", () => {
+  it("marks a criterion Blocked when its only open checks are on blocked screens, and Untested otherwise", () => {
+    const parsed = checklist([["sr-name-role-value", " "]]);
+    const blocked: ParsedChecklist = { ...parsed, screenMarks: [{ target: "ios", screen: "Login", blocked: { reason: "no test account" } }] };
+    const ios = session({ project: { ...session().project, targets: ["ios"] } });
+    const c = buildCoverage(ios, blocked).rows.find((r) => r.id === "4.1.2")!;
+    expect(c.byTarget.ios).toMatchObject({ status: "blocked", reason: "Blocked: Login" });
+    expect(criterionResult(c)).toEqual({ result: "blocked", reason: "Blocked: Login" });
+    expect(buildCoverage(ios, parsed).rows.find((r) => r.id === "4.1.2")!.byTarget.ios!.status).toBe("not-tested");
+    const conf = conformance(buildCoverage(ios, blocked));
+    expect(conf.blocked).toBeGreaterThan(0);
+    expect(conf.conformant).toBe(false);
+    expect(conformanceText(conf)).toMatch(/blocked\.$/);
   });
 });
 

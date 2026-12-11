@@ -467,3 +467,41 @@ describe("navPath", () => {
     expect(md).toContain("### Orphan\n\n*reached from Orphan*\n");
   });
 });
+
+describe("report fields under an issue", () => {
+  const groups = planChecklist(screens, ["ios", "android"], "AA");
+  const names = screens.map((s) => s.name);
+  const md = renderChecklist({ projectName: "Demo", targetLevel: "AA", groups, runs: [] }).replace(
+    /- \[ \] (\*\*4\.1\.2\*\* .*`sr-name-role-value`)/,
+    [
+      "- [!] $1: Close button has no name (critical)",
+      "    Step: Sign in › 2. Enter password",
+      "    Role: Patient",
+      "    setup: VoiceOver on iOS 18.1",
+      "  - Menu button has no name (high)",
+      "    Owner: Mobile team",
+    ].join("\n"),
+  );
+  const parsed = parseChecklist(md, names);
+  const row = parsed.rows.find((r) => r.itemId === "sr-name-role-value" && r.status === "fail")!;
+
+  it("attaches each field line to the issue above it, without counting it as an issue", () => {
+    expect(row.issues).toEqual([
+      { text: "Close button has no name", severity: "critical", details: { step: "Sign in › 2. Enter password", role: "Patient", setup: "VoiceOver on iOS 18.1" } },
+      { text: "Menu button has no name", severity: "high", details: { owner: "Mobile team" } },
+    ]);
+    expect(row.notes).toBeUndefined();
+  });
+
+  it("keeps them when the checklist is regenerated", () => {
+    const again = parseChecklist(renderChecklist({ projectName: "Demo", targetLevel: "AA", groups, runs: [], previous: parsed }), names);
+    expect(again.rows.find((r) => r.itemId === "sr-name-role-value" && r.status === "fail")!.issues).toEqual(row.issues);
+  });
+
+  it("carries them into the findings, and reads them under Other findings too", () => {
+    const f = checklistFindings(parsed).find((x) => x.title === "Close button has no name")!;
+    expect(f.details).toEqual({ step: "Sign in › 2. Enter password", role: "Patient", setup: "VoiceOver on iOS 18.1" });
+    const other = parseChecklist(`${md}\n- [!] iOS · Login · 1.4.3 · Subtitle is light grey (medium)\n    Evidence: shots/login-subtitle.png\n`, names);
+    expect(other.other.at(-1)).toMatchObject({ text: "Subtitle is light grey", details: { evidence: "shots/login-subtitle.png" } });
+  });
+});

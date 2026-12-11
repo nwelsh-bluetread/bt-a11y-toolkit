@@ -189,6 +189,9 @@ export async function runSr(argv: string[], findings: () => Promise<void>): Prom
     // The -g pattern, so the runner can count "workflow 2 of 5" among the ones selected.
     const g = rest.indexOf("-g") >= 0 ? rest[rest.indexOf("-g") + 1] : rest.find((a) => a.startsWith("--grep="))?.slice(7);
     process.exitCode = await run(process.execPath, [cli, "test", "-c", config, ...rest], cwd, g ? { BT_SR_GREP: g } : {});
+    // Playwright's failure output holds page snapshots, which could include whatever account data was on screen.
+    // The transcripts are the evidence; set BT_SR_KEEP_TEST_RESULTS=1 to keep the raw output for debugging.
+    if (!process.env.BT_SR_KEEP_TEST_RESULTS) rmSync(paths.testResults, { recursive: true, force: true });
     if (process.exitCode !== 0) process.stdout.write(`\nSome steps failed or expected announcements weren't heard (listed above). Transcripts are saved either way.\n`);
     process.stdout.write(`Next: npx bt-a11y sr findings\n`);
     return;

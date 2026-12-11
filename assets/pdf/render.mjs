@@ -8,6 +8,9 @@
 // PDF on any machine. Keep the two copies in sync when changing the design.
 // Local additions: `pageNoun` ("screen" for mobile apps), `levelNote` (caption
 // under the level pass rates), and merged findings keep every distinct `location`.
+// `statement` (required unless `kind` is "quick-scan"): the legal cover paragraph,
+// Tables 1 and 2 and the sign-off, built by src/pdf/summary.ts from report-info.json.
+// The printed score must equal 100 − 10/5/2/0.5 per finding, or rendering fails.
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -105,13 +108,17 @@ const badge = (k, label = sevLabel(k)) => `<span class="badge sev-${k}">${shape(
 const pageLabel = (p) => {
   try { const u = new URL(p); return u.pathname + u.search || '/'; } catch { return p; }
 };
-const shortPage = (p) => (isUrl(p) ? pageLabel(p).split('/').filter(Boolean)[0] ?? '/' : p.replace(/\s*\(.*\)$/, ''));
 const isUrl = (s) => /^https?:\/\//.test(s ?? '');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const fmtDate = (d) => {
   const dt = new Date(d);
   return isNaN(dt) ? d : dt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 };
+
+const dateRange = ({ start, end }) => (start === end ? fmtDate(start) : `${fmtDate(start)} – ${fmtDate(end)}`);
+// The published formula: 100 minus each finding's weight, never below 0, not rounded.
+const formulaScore = (totals) => Math.max(0, 100 - SEVERITIES.reduce((n, s) => n + totals[s.key] * s.weight, 0));
+const num = (n) => String(Math.round(n * 10) / 10);
 
 function normalize(f) {
   const sev = String(f.severity).toLowerCase();
@@ -151,10 +158,21 @@ const countBy = (list) => Object.fromEntries(SEVERITIES.map((s) => [s.key, list.
 const detailsPdfPath = (pdfPath) => pdfPath.replace(/\.pdf$/i, '') + '-details.pdf';
 
 /** part: 'summary' (the executive summary) or 'details' (the companion PDF). */
-function render(data, part = 'summary') {
+export function render(data, part = 'summary') {
   const findings = data.findings.map(normalize);
   const totals = countBy(findings);
   const total = findings.length;
+  const st = data.statement;
+  if (!st && data.kind !== 'quick-scan') {
+    throw new Error('The summary data has no "statement" (the cover statement and Tables 1 and 2). Fill in a11y-audit/report-info.json, then run bt-a11y report again.');
+  }
+  if (data.overallScore != null && Number(data.overallScore) !== formulaScore(totals)) {
+    throw new Error(`The score (${data.overallScore}) doesn't match the published formula for these findings (${num(formulaScore(totals))}). The PDF must print a score readers can recompute.`);
+  }
+  // Internal validation: the organization assessed a product it built, so the PDF never calls it an audit.
+  const internal = st?.kind === 'internal';
+  const docKind = internal ? 'Internal validation' : 'Accessibility audit';
+  const docTitle = internal ? 'Internal Accessibility Validation' : 'Accessibility Audit';
   const byP = Object.fromEntries(PRINCIPLES.map((p) => [p.key, findings.filter((f) => f.principle === p.key)]));
   const failing = PRINCIPLES.filter((p) => byP[p.key].length);
   const maxP = Math.max(1, ...PRINCIPLES.map((p) => byP[p.key].length));
@@ -170,10 +188,10 @@ function render(data, part = 'summary') {
   const blocked = data.blockedScreens ?? [];
 
   const meta = [
-    ['Audit date', fmtDate(data.auditDate ?? data.generated ?? new Date().toISOString())],
+    st ? ['Assessed', dateRange(st.dates)] : ['Audit date', fmtDate(data.auditDate ?? data.generated ?? new Date().toISOString())],
     ['Target', data.standard ?? `WCAG 2.2 ${level}`],
     ['Scope', blocked.length ? `${scope} · ${plural(blocked.length, `blocked ${noun}`)} (not scored)` : scope],
-    ['Prepared by', data.preparedBy ?? 'AllScreens Accessibility'],
+    ...(st ? st.signoff.map((x) => [x.label, `${x.name}, ${x.role}`]) : [['Prepared by', data.preparedBy ?? 'BlueTread']]),
   ];
 
   const tiles = [{ n: total, label: 'Total issues' }, ...SEVERITIES.map((s) => ({ n: totals[s.key], label: s.label, sev: s.key }))];
@@ -194,7 +212,7 @@ function render(data, part = 'summary') {
         <header>
           <span class="letter" aria-hidden="true">${p.key}</span>
           <div><h3>${p.name}</h3><p class="question">${p.question}</p></div>
-          <span class="status ${pass ? 'pass' : 'fail'}">${pass ? 'Pass' : 'Needs remediation'}</span>
+          <span class="status ${pass ? 'pass' : 'fail'}">${pass ? 'No findings' : 'Findings to fix'}</span>
         </header>
         ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
         ${pass ? '' : `<p class="summary-n">${list.length} total issue${list.length === 1 ? '' : 's'} found</p>`}
@@ -282,31 +300,34 @@ function render(data, part = 'summary') {
 
   const levels = level === 'A' ? ['A'] : ['A', 'AA'];
   // Called from the template, after `criteria` below is built.
-  // Pass / N/A / web only / not verified per criterion, when the toolkit supplies results.
+  // The only statuses the report uses: passed under stated conditions, failed, untested, blocked,
+  // and not applicable (always with the reason).
   const results = data.criteriaResults;
-  const RESULT_TEXT = { pass: '✓ Pass', na: 'N/A', 'platform-na': 'Web only', 'not-verified': 'Not yet verified' };
+  const RESULT_TEXT = { pass: '✓ Passed under stated conditions', fail: 'Failed', na: 'Not applicable', 'platform-na': 'Not applicable', 'not-verified': 'Untested', blocked: 'Blocked' };
   const resultCell = (id, c) => {
     const r = results?.[id];
-    if (c) return `${badge(c.severity)}<span class="ref-n">${plural(c.n, 'finding')}${r?.note ? ` · ${esc(r.note)}` : ''}</span>`;
+    if (c) return `<span class="result result-fail">Failed</span>${badge(c.severity)}<span class="ref-n">${plural(c.n, 'finding')}${r?.note ? ` · ${esc(r.note)}` : ''}</span>`;
     if (!r || r.result === 'fail') return '<span class="muted">—</span>';
-    const why = r.result === 'platform-na' ? "Doesn't apply to native apps" : r.result === 'na' ? (r.reason ?? '').replace(/ in the app$/, '') : r.note;
+    const why = r.result === 'platform-na' ? "Doesn't apply to native apps" : r.result === 'na' ? (r.reason || 'Testers marked it not applicable').replace(/ in the app$/, '') : r.result === 'blocked' ? (r.reason ?? '').replace(/^Blocked: /, 'On ') : r.note;
     return `<span class="result result-${r.result}">${RESULT_TEXT[r.result]}</span>${why ? `<span class="ref-n">${esc(why)}</span>` : ''}`;
   };
   const conf = data.conformance;
   // Every criterion at the target level and below (55 for AA), from the per-level results.
   const levelTotal = (data.levelResults ?? []).reduce((n, l) => n + l.total, 0);
   // With criteria results, conformance means every applicable criterion passed, not just "no findings".
-  const confLabel = conf ? (conf.conformant ? `Meets Level ${esc(conf.level)}` : 'Not yet conformant') : total ? 'Not yet conformant' : 'Conformant (automated)';
+  // Never a bare conformance claim: it conforms only under the stated conditions, and automated checks alone can't show that.
+  const confLabel = conf?.conformant ? `Conforms to Level ${esc(conf.level)} under the stated conditions` : conf || total ? "Doesn't conform yet" : 'No issues found by automated checks';
   // "Web only" marks criteria that don't apply to native apps, so a website-only audit never has any.
   const webOnlyAudit = noun === 'page';
-  const LEVEL_COLS = [['pass', 'Pass'], ['fail', 'Fail'], ['na', 'N/A'], ...(webOnlyAudit ? [] : [['platform-na', 'Web only']]), ['not-verified', 'Not yet verified']];
+  const LEVEL_COLS = [['pass', 'Passed under stated conditions'], ['fail', 'Failed'], ['not-verified', 'Untested'], ['blocked', 'Blocked'], ['na', 'Not applicable'], ...(webOnlyAudit ? [] : [['platform-na', 'Not applicable (web only)']])];
+  const STATUS_GUIDE = `<strong>Passed under stated conditions</strong>: every check for the criterion was tested under the conditions in Table 2 and none failed. <strong>Failed</strong>: at least one finding. <strong>Untested</strong>: not every check has been done (a clean automated scan alone counts as untested). <strong>Blocked</strong>: the only checks left are on ${noun}s testers couldn't reach. <strong>Not applicable</strong>, with the reason: the ${webOnlyAudit ? 'site' : 'app'} has none of the content the criterion covers (ex: no audio or video)${webOnlyAudit ? '' : ', or the criterion applies only to websites'}.`;
   const levelTable = data.levelResults?.length ? `
     <section class="card wide">
       <h3>Results by WCAG level</h3>
       ${conf ? `<p class="conf-callout">${esc(conf.text)}</p>` : ''}
       <table><thead><tr><th scope="col">Level</th>${LEVEL_COLS.map(([, l]) => `<th scope="col" class="num">${l}</th>`).join('')}<th scope="col" class="num">Criteria</th></tr></thead>
-      <tbody>${data.levelResults.map((l) => `<tr><td>Level ${esc(l.level)}</td>${LEVEL_COLS.map(([k]) => `<td class="num">${l.counts[k]}</td>`).join('')}<td class="num">${l.total}</td></tr>`).join('')}</tbody></table>
-      <p class="fine"><strong>N/A</strong>: the ${webOnlyAudit ? 'site' : 'app'} has none of the content the criterion covers (ex: no audio or video). ${webOnlyAudit ? '' : '<strong>Web only</strong>: the criterion applies to websites, not native apps (ex: Bypass Blocks for screenreader). '}<strong>Not yet verified</strong>: testing isn't finished for this criterion on every platform.</p>
+      <tbody>${data.levelResults.map((l) => `<tr><td>Level ${esc(l.level)}</td>${LEVEL_COLS.map(([k]) => `<td class="num">${l.counts[k] ?? 0}</td>`).join('')}<td class="num">${l.total}</td></tr>`).join('')}</tbody></table>
+      <p class="fine">${STATUS_GUIDE}</p>
     </section>` : '';
 
   const reference = () => PRINCIPLES.map((p, pi) => {
@@ -314,7 +335,7 @@ function render(data, part = 'summary') {
     return `
     <section class="card wide ref">
       <h3><span class="letter sm" aria-hidden="true">${p.key}</span> ${p.name} <span class="muted">(${rows.length})</span></h3>
-      <table><thead><tr><th scope="col">Criterion</th><th scope="col">Level</th><th scope="col">What it means</th><th scope="col">This audit</th></tr></thead>
+      <table><thead><tr><th scope="col">Criterion</th><th scope="col">Level</th><th scope="col">What it means</th><th scope="col">Result</th></tr></thead>
       <tbody>${rows.map(([id, [name, lv, desc]]) => {
         const c = criteria.get(id);
         return `<tr><td><code>${id}</code>${c?.inferred ? '*' : ''} ${esc(name)}</td><td>${lv}</td><td>${esc(desc)}</td>
@@ -338,13 +359,17 @@ function render(data, part = 'summary') {
     </div>` : '';
 
   const deduction = SEVERITIES.map((s) => ({ ...s, n: totals[s.key], d: totals[s.key] * s.weight }));
+  const deducted = deduction.reduce((a, s) => a + s.d, 0);
+  // "100 − (10×2 + 5×3 + 2×4 + 0.5×1) = 56.5": the score worked out from the counts beside it.
+  const equation = `100 − (${deduction.map((s) => `${s.weight}×${s.n}`).join(' + ')}) = ${num(formulaScore(totals))}${deducted > 100 ? ' (floored at 0)' : ''}`;
   const scoreTable = data.overallScore != null ? `
     <div class="card">
-      <h3>How the ${esc(data.overallScore)}% score is calculated</h3>
-      <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Weight</th><th scope="col" class="num">Deduction</th></tr></thead>
-      <tbody>${deduction.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${s.n}</td><td class="num">${s.weight}</td><td class="num">−${s.d}</td></tr>`).join('')}
-      <tr class="total"><td>Raw total</td><td class="num">${total}</td><td class="num muted">—</td><td class="num">−${deduction.reduce((a, s) => a + s.d, 0)}</td></tr></tbody></table>
-      <p class="fine">This score starts at 100 and subtracts the weighted deductions for each severity level.</p>
+      <h3>How the score of ${esc(num(data.overallScore))} is calculated</h3>
+      <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Points each</th><th scope="col" class="num">Deduction</th></tr></thead>
+      <tbody>${deduction.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${s.n}</td><td class="num">${s.weight}</td><td class="num">−${num(s.d)}</td></tr>`).join('')}
+      <tr class="total"><td>Total</td><td class="num">${total}</td><td class="num muted">—</td><td class="num">−${num(deducted)}</td></tr>
+      <tr class="total"><td>Score</td><td class="num muted" colspan="2">100 − ${num(deducted)}${deducted > 100 ? ', floored at 0' : ''}</td><td class="num">${num(formulaScore(totals))}</td></tr></tbody></table>
+      ${data.scoreFormula ? `<p class="fine">${esc(data.scoreFormula)}</p>` : ''}
     </div>` : '';
 
   const uniqueCard = total ? `
@@ -443,23 +468,117 @@ function render(data, part = 'summary') {
       <tbody>${blocked.map((b) => `<tr><td>${esc(b.screen)}</td><td>${esc(b.reason || '—')}</td></tr>`).join('')}</tbody></table>
     </section>` : '';
 
-  const detail = PRINCIPLES.filter((p) => byP[p.key].length).map((p) => `
-    <h3 class="detail-h">${p.name} <span class="muted">· ${plural(byP[p.key].length, 'finding')}</span></h3>
-    ${groupFindings(byP[p.key]).map((g) => `
+  // Every finding's record, in this order: ID; URL, build and workflow step; role; WCAG criterion and
+  // version; setup; observed barrier and affected task; expected behavior; evidence location; severity
+  // rationale; recommended fix; owner; retest status/date. A group lists each distinct value of its findings.
+  const NOT_RECORDED = 'Not recorded';
+  const distinct = (values) => [...new Set(values.map((v) => String(v ?? '').trim()).filter(Boolean))];
+  const lines = (values, empty = NOT_RECORDED) => (values.length ? values.map(esc).join('<br>') : `<span class="muted">${esc(empty)}</span>`);
+  const detailOf = (g, key) => distinct(g.items.map((f) => f.details?.[key]));
+  const version = data.wcagVersion ?? '2.2';
+  const record = (g) => {
+    const where = distinct(g.items.flatMap((f) => f.pages.map((pg) => `${pageLabel(pg)}${f.details?.step ? ` · step: ${f.details.step}` : ''}`)));
+    const barrier = g.component && g.count > 1
+      ? `<ul>${g.items.map((f) => `<li>${badge(f.severity)} ${esc(f.description)} <span class="muted">(${esc(f.pages.map(pageLabel).join(', '))})</span></li>`).join('')}</ul>`
+      : esc(g.description);
+    const tasks = detailOf(g, 'task');
+    const expected = detailOf(g, 'expected');
+    const rationale = distinct(g.items.map((f) => f.severityFrom));
+    const fix = g.remediation ? (isUrl(g.remediation) ? `See <a href="${esc(g.remediation)}">rule documentation</a>.` : esc(g.remediation)) : `<span class="muted">${NOT_RECORDED}</span>`;
+    return `
       <article class="finding">
-        <header>${badge(g.severity)}<h4>${esc(g.component ? groupLabel(g) : g.title)}</h4></header>
+        <header>${g.id ? `<code class="fid">${esc(g.id)}</code>` : ''}${badge(g.severity)}<h4>${esc(g.component ? groupLabel(g) : g.title)}</h4></header>
         <dl>
-          <dt>WCAG</dt><dd>${g.wcag.map((w) => `<code>${esc(w.id)}</code>${g.wcagInferred ? '*' : ''} ${esc(w.name)} (${esc(w.level)})`).join(' · ') || '—'}</dd>
-          <dt>${g.pages.length > 1 ? `${Noun}s` : Noun}</dt><dd>${g.pages.map((x) => esc(pageLabel(x))).join(', ')}</dd>
-          ${g.element ? `<dt>Element</dt><dd><code>${esc(g.element)}</code></dd>` : ''}
-          ${g.locations?.length ? `<dt>Location</dt><dd>${g.locations.map(esc).join('<br>')}</dd>` : ''}
-          <dt>Issue${g.component && g.count > 1 ? 's' : ''}</dt><dd>${g.component && g.count > 1
-            ? `<ul>${g.items.map((f) => `<li>${badge(f.severity)} ${esc(f.description)} <span class="muted">(${esc(f.pages.map(pageLabel).join(', '))})</span></li>`).join('')}</ul>`
-            : esc(g.description)}</dd>
-          ${g.remediation ? `<dt>Fix</dt><dd>${isUrl(g.remediation) ? `See <a href="${esc(g.remediation)}">rule documentation</a>.` : esc(g.remediation)}</dd>` : ''}
+          <dt>${Noun}, build and step</dt><dd>${lines(where)}<br><span class="muted">Build:</span> ${esc(data.build ?? NOT_RECORDED)}</dd>
+          <dt>Role</dt><dd>${lines(detailOf(g, 'role'))}</dd>
+          <dt>WCAG</dt><dd>${g.wcag.map((w) => `<code>${esc(w.id)}</code>${g.wcagInferred ? '*' : ''} ${esc(w.name)} (WCAG ${esc(version)}, Level ${esc(w.level)})`).join('<br>') || '<span class="muted">No criterion mapped</span>'}</dd>
+          <dt>Setup</dt><dd>${lines(detailOf(g, 'setup'))}</dd>
+          <dt>Observed barrier</dt><dd>${barrier}<br><span class="muted">Affected task:</span> ${tasks.length ? tasks.map(esc).join('; ') : `<span class="muted">${NOT_RECORDED}</span>`}</dd>
+          <dt>Expected</dt><dd>${expected.length ? expected.map(esc).join('<br>') : g.wcag.length ? g.wcag.map((w) => `WCAG ${esc(w.id)} requires: ${esc(WCAG[w.id]?.[2] ?? w.name)}`).join('<br>') : `<span class="muted">${NOT_RECORDED}</span>`}</dd>
+          <dt>Evidence</dt><dd>${lines(detailOf(g, 'evidence'))}</dd>
+          <dt>Severity</dt><dd>${esc(sevLabel(g.severity))}: ${rationale.map(esc).join(' ') || `<span class="muted">${NOT_RECORDED}</span>`}</dd>
+          <dt>Fix</dt><dd>${fix}</dd>
+          <dt>Owner</dt><dd>${lines(detailOf(g, 'owner'), 'Not assigned')}</dd>
+          <dt>Retest</dt><dd>${lines(distinct(g.items.map((f) => f.retest)), 'Not retested')}</dd>
           <dt>Source</dt><dd class="muted">${esc(g.reportedBy ?? '')}${g.rule ? ` · <code>${esc(g.rule)}</code>` : ''}${g.count > 1 ? ` · ${plural(g.count, 'log')}` : ''}</dd>
         </dl>
-      </article>`).join('')}`).join('');
+      </article>`;
+  };
+  const detail = PRINCIPLES.filter((p) => byP[p.key].length).map((p) => `
+    <h3 class="detail-h">${p.name} <span class="muted">· ${plural(byP[p.key].length, 'finding')}</span></h3>
+    ${groupFindings(byP[p.key]).map(record).join('')}`).join('');
+
+  // ----- cover: critical barriers beside the score -----
+  const criticalGroups = groupFindings(findings.filter((f) => f.severity === 'critical'));
+  const CRIT_MAX = 4;
+  const whereText = (g) => (g.pages.length > 2 ? `${g.pages.slice(0, 2).map(pageLabel).join(', ')} + ${g.pages.length - 2} more` : g.pages.map(pageLabel).join(', '));
+  const priorityItem = (g) => `
+        <li>${badge(g.severity)}<div><p class="p-title">${esc(groupLabel(g))}</p>
+          <p class="p-meta">${esc(whereText(g))} · WCAG ${esc(g.wcag.map((w) => w.id).join(', '))}</p></div></li>`;
+  const barriersCard = `
+    <section class="card featured priorities">
+      <h2>Critical <em>barriers</em></h2>
+      ${criticalGroups.length
+        ? `<p class="fine lead">Tasks people can't complete under the stated conditions.</p>
+      <ol>${criticalGroups.slice(0, CRIT_MAX).map(priorityItem).join('')}</ol>
+      ${criticalGroups.length > CRIT_MAX ? `<p class="more">+ ${plural(criticalGroups.length - CRIT_MAX, 'more critical issue')} in All findings (details PDF)</p>` : ''}`
+        : `<p class="fine lead">None observed under the stated conditions.${topGroups.length ? ' Highest-severity issues:' : ''}</p>
+      ${topGroups.length ? `<ol>${topGroups.slice(0, 3).map(priorityItem).join('')}</ol>` : ''}`}
+    </section>`;
+
+  // ----- cover: what the score counts, and what it leaves out -----
+  const countOf = (k) => (data.levelResults ?? []).reduce((n, l) => n + (l.counts[k] ?? 0), 0);
+  const untestedCriteria = countOf('not-verified');
+  const blockedCriteria = countOf('blocked');
+  const excludedItems = (st?.exclusions ?? []).length - (st ? blocked.length : 0);
+  const untestedParts = [
+    blocked.length && plural(blocked.length, `blocked ${noun}`),
+    excludedItems > 0 && plural(excludedItems, 'excluded item'),
+  ].filter(Boolean);
+  const criteriaParts = conf ? [conf.fail && `${conf.fail} failed`, untestedCriteria && `${untestedCriteria} untested`, blockedCriteria && `${blockedCriteria} blocked`].filter(Boolean) : [];
+  const scoreNotes = [
+    `${equation}.`,
+    conf ? `Level ${esc(conf.level)} needs every applicable criterion to pass: <strong>${conf.pass} of ${conf.applicable}</strong> passed under stated conditions${criteriaParts.length ? `, ${listText(criteriaParts)}` : ''}${levelTotal > conf.applicable ? `; ${levelTotal - conf.applicable} of ${levelTotal} not applicable` : ''}.` : '',
+    untestedParts.length ? `${esc(listText(untestedParts))}: untested, so not scored (Table 2).` : st ? 'Nothing excluded or blocked.' : '',
+  ].filter(Boolean);
+
+  // ----- page 2: Tables 1 and 2 and the sign-off, cited by the cover statement -----
+  const cellList = (items) => (items.length > 1 ? `<ul>${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : esc(items[0] ?? '—'));
+  const infoRows = (rows) => rows.map(([label, items]) => `<tr><th scope="row">${esc(label)}</th><td>${cellList(items)}</td></tr>`).join('');
+  const scopePage = st ? `
+  <section class="page-break scope-page">
+    <h2>Scope and <em>conditions</em></h2>
+    <table class="info"><caption>Table 1. Pages, roles, languages and workflows assessed</caption>
+      <tbody>${infoRows(st.scope.map((r) => [r.label, r.items]))}</tbody></table>
+    <table class="info"><caption>Table 2. Browser and assistive-technology combinations, methods and exclusions</caption>
+      <tbody>${infoRows([
+        ['Browser and assistive technology', st.setups.map((x) => `${x.browser} + ${x.assistiveTech} on ${x.platform}`)],
+        ['Automated methods', st.methods.automated.length ? st.methods.automated : ['None']],
+        ['Manual methods', st.methods.manual],
+        ['Test data', [st.testData]],
+        ['Exclusions (untested)', st.exclusions.length ? st.exclusions.map((x) => `${x.item} (${x.type}): ${x.reason.replace(/\.\s*$/, "")}. Effect on tested workflows: ${x.effect.replace(/\.?\s*$/, ".")}`) : ['None']],
+      ])}</tbody></table>
+    <p class="fine">Excluded items and blocked ${noun}s weren't tested. They add no findings, so they don't change the score, and nothing here should be read as a result for them.</p>
+    <table class="info signoff"><caption>Sign-off</caption>
+      <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Date</th></tr></thead>
+      <tbody>${st.signoff.map((x) => `<tr><th scope="row">${esc(x.label)}</th><td>${esc(x.name)}</td><td>${esc(x.role)}</td><td>${esc(fmtDate(x.date))}</td></tr>`).join('')}</tbody></table>
+  </section>` : '';
+
+  // ----- optional retest: the approved sentence, then each finding's result -----
+  const rt = data.retest;
+  const retestPage = rt ? `
+  <section class="retest">
+    <h2>Retest</h2>
+    <p class="retest-text">${esc(rt.text)}</p>
+    <table class="info"><caption>Retest results</caption>
+      <thead><tr><th scope="col">ID</th><th scope="col">Finding</th><th scope="col">Result</th></tr></thead>
+      <tbody>${rt.rows.map((r) => `<tr><td><code class="fid">${esc(r.id)}</code></td><td>${badge(r.severity)} ${esc(r.title)}</td><td>${esc(r.result)}${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>
+    <p class="fine">${'before' in rt.comparison
+      ? `Score before the retest: ${esc(num(rt.comparison.before))}; after: ${esc(num(rt.comparison.after))}. Compared only because the scope and the scoring formula are identical.`
+      : esc(rt.comparison.omitted)}</p>
+  </section>` : '';
+
+  const pourList = `<dl class="pour">${PRINCIPLES.map((p) => `<div><dt><span class="letter sm" aria-hidden="true">${p.key}</span>${p.name}</dt><dd>${data.pourDescriptions?.[p.key] ? esc(data.pourDescriptions[p.key]) : `${esc(p.plain)}<span class="pour-ex">${esc(p.example)}</span>`}</dd></div>`).join('')}</dl>`;
 
   const findingsIntro = `<p class="fine">Issues reported on several ${noun}s by the same rule are merged into one entry.${inferredUsed ? ' * marks a criterion assigned by the reviewer.' : ''}</p>`;
   const h2 = (html) => html.replace(/<h3>(.*?)<\/h3>/, '<h2>$1</h2>');
@@ -467,7 +586,7 @@ function render(data, part = 'summary') {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${esc(appName)} · Accessibility Audit Details</title>
+<title>${esc(appName)} · ${docTitle} Details</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400;1,9..144,600&amp;family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap">
 <style>${CSS}</style>
@@ -476,14 +595,14 @@ function render(data, part = 'summary') {
 <main>
   <header class="masthead">
     <div>
-      <p class="eyebrow">Accessibility audit · Details</p>
+      <p class="eyebrow">${docKind} · Details</p>
       <h1>${esc(appName)}</h1>
       <p class="lede">The full detail behind the executive summary: ${listText([`the WCAG 2.2 Level ${level} reference`, blocked.length && `the ${noun}s testers couldn't test`, criteriaRows.length && `the failing criteria and the ${noun}s where each fails`, total && 'every finding'].filter(Boolean))}. The summary has the scores, priorities and remediation plan.</p>
     </div>
     <dl class="meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
   </header>
   <h2>WCAG 2.2 Level ${level} reference</h2>
-  <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this audit found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? '<strong>Pass</strong>: tested on every platform with no failures. <strong>N/A</strong>: the app has none of that content (ex: no audio or video). <strong>Web only</strong>: applies to websites, not native apps. <strong>Not yet verified</strong>: testing isn\'t finished. A pass reflects this audit\'s testing; it isn\'t a guarantee of conformance.' : "A blank result means nothing surfaced in this audit's testing; it isn't a guarantee of conformance."}</p>
+  <p class="ref-intro">Every success criterion required for Level ${level}, in plain language, with what this assessment found.${data.targetLevel === 'AAA' ? ' Level AAA criteria are not listed.' : ''} ${results ? STATUS_GUIDE : "A blank result means nothing surfaced in this assessment's testing under the stated conditions."}</p>
   ${reference()}
   ${h2(blockedTable)}
   ${criteriaRows.length ? h2(criteriaTable) : ''}
@@ -500,7 +619,7 @@ function render(data, part = 'summary') {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${esc(appName)} · Accessibility Audit Summary</title>
+<title>${esc(appName)} · ${docTitle} Summary</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400;1,9..144,600&amp;family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap">
 <style>${CSS}</style>
@@ -509,12 +628,15 @@ function render(data, part = 'summary') {
 <main>
   <header class="masthead">
     <div>
-      <p class="eyebrow">Accessibility audit · Executive summary</p>
+      <p class="eyebrow">${docKind} · Executive summary</p>
       <h1>${esc(appName)}</h1>
-      <p class="lede">${esc(data.subtitle ?? `Assessed against WCAG 2.2 Level ${level}. Results are organized by the four POUR principles, the foundation of WCAG:`)}</p>
+      <p class="lede">${esc(data.subtitle ?? `Technical findings against WCAG 2.2 Level ${level}, for the scope and conditions in Tables 1 and 2.`)}</p>
     </div>
     <dl class="meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-    <dl class="pour">${PRINCIPLES.map((p) => `<div><dt><span class="letter sm" aria-hidden="true">${p.key}</span>${p.name}</dt><dd>${data.pourDescriptions?.[p.key] ? esc(data.pourDescriptions[p.key]) : `${esc(p.plain)}<span class="pour-ex">${esc(p.example)}</span>`}</dd></div>`).join('')}</dl>
+    ${st ? `<section class="statement" aria-label="Scope of this report">
+      ${st.disclosure ? `<p class="disclosure">${esc(st.disclosure)}</p>` : ''}
+      <p>${esc(st.text)}</p>
+    </section>` : pourList}
   </header>
 
   <section class="tiles" aria-label="Overall results">
@@ -523,31 +645,27 @@ function render(data, part = 'summary') {
       <p class="eyebrow">Accessibility score</p>
       <p class="score-big"><strong>${esc(data.overallScore)}</strong><span>/ 100</span><span class="conf-pill">${confLabel}</span></p>
       <span class="score-track" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Number(data.overallScore)))}%"></span></span>
-      <p class="score-note">${conf
-        ? `Level ${esc(conf.level)} is all or nothing: every applicable criterion must pass. ${levelTotal ? `It has ${levelTotal} criteria${levelTotal > conf.applicable ? `; ${levelTotal - conf.applicable} don't apply to this ${data.pageNoun === 'screen' ? 'app' : 'site'}` : ''}. ` : ''}<strong>${conf.pass} of ${conf.applicable}</strong> pass today.`
-        : `${esc(data.scoreNote ?? 'Starts at 100; every issue lowers it, weighted by severity.')} ${failing.length} of 4 principles need remediation for Level ${level}.`}</p>` : `
+      ${scoreNotes.map((n) => `<p class="score-note">${n}</p>`).join('')}` : `
       <p class="eyebrow">Overall status</p>
       <p class="status-big">${confLabel}</p>
-      <p>${failing.length} of 4 principles need remediation before the app meets Level ${level}.</p>`}
+      <p>${failing.length} of 4 principles have findings to fix before it can conform to Level ${level} under the stated conditions.</p>`}
     </div>
     ${tiles.map((t) => `<div class="tile"><p class="big">${t.n}</p><p>${t.sev ? `<span class="sev-ink sev-${t.sev}">${shape(t.sev)}</span>` : ''}${t.label}</p></div>`).join('')}
   </section>
 
   <div class="cover-grid">
+    ${barriersCard}
     <section class="card chart">
       <div class="chart-head"><h2>Issues by <em>principle</em></h2></div>
       <div role="list">${bars}</div>
       <ul class="legend" aria-hidden="true">${SEVERITIES.map((s) => `<li><span class="swatch sev-${s.key}"></span>${shape(s.key)}${s.label}</li>`).join('')}</ul>
     </section>
-    <section class="card featured priorities">
-      <h2>Top <em>priorities</em></h2>
-      <ol>${topGroups.map((g) => `
-        <li>${badge(g.severity)}<div><p class="p-title">${esc(groupLabel(g))}</p>
-          <p class="p-meta">WCAG ${esc(g.wcag.map((w) => w.id).join(', '))} · ${esc(g.pages.length > 1 ? plural(g.pages.length, noun) : shortPage(g.pages[0] ?? ''))}</p></div></li>`).join('')}</ol>
-    </section>
   </div>
+  ${scopePage}
+  ${retestPage}
 
-  <h2>Results by <em>principle</em></h2>
+  <h2${st ? ' class="page-break"' : ''}>Results by <em>principle</em></h2>
+  ${st ? `<p class="ref-intro">WCAG groups its criteria under four principles, known as POUR:</p>${pourList}` : ''}
   <div class="grid">${PRINCIPLES.map(principleCard).join('')}</div>
   ${inferredUsed ? '<p class="fine">* Criterion not mapped by the source tool; assigned by the reviewer.</p>' : ''}
   ${severityCard}
@@ -635,7 +753,7 @@ tbody th[scope="row"] { text-align: left; font-weight: 700; }
 .score-big strong { font-family: var(--display); font-size: 36pt; font-weight: 800; letter-spacing: -0.04em; line-height: 0.95; }
 .score-big > span:not(.conf-pill) { font: 500 10pt var(--mono-font); color: var(--text-on-dark); }
 .score-big::after { content: ''; flex-basis: 100%; order: 1; }
-.conf-pill { order: 2; align-self: flex-start; margin-top: 6px; font: 700 7pt var(--mono-font); background: var(--aqua); color: var(--ink); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+.conf-pill { order: 2; align-self: flex-start; margin-top: 6px; font: 700 7pt var(--mono-font); background: var(--aqua); color: var(--ink); border-radius: 999px; padding: 3px 9px; }
 .score-track { display: block; height: 7px; background: #3A4044; border-radius: 999px; overflow: hidden; margin-bottom: 7px; }
 .score-track span { display: block; height: 100%; background: var(--aqua); }
 .score-note { font-size: 8pt; color: var(--text-on-dark); line-height: 1.4; }
@@ -720,13 +838,15 @@ tbody th[scope="row"] { text-align: left; font-weight: 700; }
 .result-na { color: var(--ink); border-color: var(--border); }
 .result-platform-na { color: var(--ink); border: 1px dashed var(--border); }
 .result-not-verified { color: var(--text-3); font-weight: 400; padding-left: 0; }
+.result-blocked { color: var(--ink); border: 1px dashed var(--ink); }
+.result-fail { color: var(--critical-fg); border-color: var(--critical-fg); }
 .ref .ref-n { white-space: normal; }
 /* .card.keep outranks .card.wide's break-inside: auto, so a wide card marked keep never splits. */
 .keep, .card.keep { break-inside: avoid; }
 h2 { break-after: avoid; }
 .takeaway { margin-top: 12px; padding: 10px 16px; border-left: 4px solid var(--teal); background: var(--teal-soft); border-radius: 0 10px 10px 0; font-family: var(--display); font-size: 12pt; line-height: 1.35; }
 .takeaway .eyebrow { display: block; color: var(--teal-hover); }
-.cover-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 10px; margin-top: 16px; }
+.cover-grid { display: grid; grid-template-columns: 1.1fr 1fr; align-items: start; gap: 10px; margin-top: 16px; }
 .cover-grid h2 { font-size: 14pt; margin: 0 0 10px; }
 .cover-grid .chart { margin-top: 0; display: flex; flex-direction: column; }
 .cover-grid .chart .legend { margin-top: auto; padding-top: 10px; }
@@ -758,11 +878,27 @@ td.pages { font-family: var(--mono-font); font-size: 7pt; color: var(--text-3); 
 .finding { background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 8px; break-inside: avoid; }
 .finding header { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
 .finding h4 { margin: 0; font-size: 10pt; font-weight: 700; }
-.finding dl { display: grid; grid-template-columns: 0.75in 1fr; gap: 4px 10px; margin: 0; font-size: 8.5pt; }
+.fid { font-weight: 700; color: var(--ink); white-space: nowrap; }
+.finding dl { display: grid; grid-template-columns: 1.05in 1fr; gap: 4px 10px; margin: 0; font-size: 8.5pt; }
 .finding dt { font: 500 6.5pt var(--mono-font); color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; padding-top: 2px; }
 .finding dd { margin: 0; }
 .finding dd ul { margin: 0; padding-left: 16px; }
 .finding dd li + li { margin-top: 6px; }
+.statement { grid-column: 1 / -1; font-size: 8.5pt; line-height: 1.45; color: var(--text-2); border-top: 1px solid var(--divider); padding-top: 10px; }
+.statement p + p { margin-top: 6px; }
+.disclosure { font-weight: 700; color: var(--ink); }
+.score-note + .score-note { margin-top: 4px; }
+.priorities .lead { margin: -4px 0 8px; }
+main > .pour { margin: 0 0 12px; }
+.info { margin-top: 14px; font-size: 8.5pt; }
+.info caption { caption-side: top; text-align: left; font-weight: 700; font-size: 9.5pt; padding-bottom: 6px; }
+.info th[scope="row"] { width: 1.9in; font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 8.5pt; color: var(--ink); background: none; border-bottom: 1px solid var(--divider); vertical-align: top; }
+.info ul { margin: 0; padding-left: 14px; }
+.signoff th[scope="row"] { width: 1.6in; }
+.retest { break-inside: avoid; }
+.retest-text { font-size: 9.5pt; margin-bottom: 4px; }
+.retest td:first-child { width: 0.9in; }
+.retest td:last-child { width: 2.2in; }
 footer { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--divider); }
 `;
 
@@ -783,8 +919,12 @@ function findChrome() {
   return candidates.find((c) => c && existsSync(c));
 }
 
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 const args = process.argv.slice(2);
-const input = args.find((a) => !a.startsWith('--'));
+const input = isMain ? args.find((a) => !a.startsWith('--')) : '';
+if (isMain) main();
+
+function main() {
 if (!input) { console.error('Usage: node render.mjs <report.json> [out.pdf] [--html]'); process.exit(1); }
 const out = resolve(args.filter((a) => !a.startsWith('--'))[1] ?? input.replace(/\.json$/i, '') + '.pdf');
 const data = JSON.parse(readFileSync(input, 'utf8'));
@@ -823,3 +963,4 @@ function printPdf(html, pdf) {
 
 printPdf(render(data, 'summary'), out);
 printPdf(render(data, 'details'), detailsOut);
+}

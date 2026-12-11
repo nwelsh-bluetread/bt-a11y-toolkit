@@ -21,8 +21,8 @@ export interface AuditOptions {
   rules?: CategorizedRule[];
 }
 
-/** Weight applied to each severity when computing the deduction from 100. */
-const SEVERITY_WEIGHT: Record<Severity, number> = {
+/** Points each finding deducts from 100, by severity. */
+export const SEVERITY_WEIGHT: Record<Severity, number> = {
   critical: 10,
   high: 5,
   medium: 2,
@@ -59,7 +59,7 @@ export function runAudit(tree: A11yNode | A11yNode[], options: AuditOptions = {}
     generatedAt: new Date().toISOString(),
     platform,
     targetLevel,
-    overallScore: computeOverallScore(findings, nodes.length),
+    overallScore: computeOverallScore(findings),
     counts: countBySeverity(findings),
     wcag: computeWcagRollup(results),
     categories: computeCategoryScores(results),
@@ -91,7 +91,7 @@ export function findingsToAssessment(
     platform: options.platform ?? platforms?.[0] ?? "web",
     ...(platforms && platforms.length > 1 ? { platforms } : {}),
     targetLevel: options.targetLevel ?? "AA",
-    overallScore: computeOverallScore(findings, 100),
+    overallScore: computeOverallScore(findings),
     counts: countBySeverity(findings),
     wcag: options.wcag ?? wcagRollupFromFindings(findings),
     categories: categoriesFromFindings(findings),
@@ -138,17 +138,20 @@ export function countBySeverity(findings: Finding[]): Record<Severity, number> {
 }
 
 /**
- * Overall score out of 100. Starts at 100 and deducts weighted points per
- * finding, scaled by how many nodes were evaluated so small trees are not
- * punished disproportionately. Clamped to 0-100.
+ * The published scoring formula, word for word on the PDF and the website:
+ * keep the two in sync.
  */
-export function computeOverallScore(findings: Finding[], nodeCount: number): number {
-  if (findings.length === 0) return 100;
-  const rawDeduction = findings.reduce((sum, f) => sum + SEVERITY_WEIGHT[f.severity], 0);
-  // Normalize against tree size so a 3-node demo and a 3000-node app are comparable.
-  const scale = Math.max(1, Math.min(nodeCount, 200)) / 20;
-  const deduction = rawDeduction / scale;
-  return Math.max(0, Math.round(100 - deduction));
+export const SCORE_FORMULA =
+  "The score starts at 100 and subtracts 10 for each critical finding, 5 for each high, 2 for each medium and 0.5 for each low. It can't go below 0. Excluded items and blocked screens weren't tested, so they add no findings and don't change the score; they're listed as untested.";
+
+/**
+ * Overall score out of 100: 100 minus 10/5/2/0.5 per critical/high/medium/low
+ * finding, floored at 0. Not rounded, so anyone can recompute it from the
+ * severity counts (it's always a multiple of 0.5).
+ */
+export function computeOverallScore(findings: Array<Pick<Finding, "severity">>): number {
+  const deduction = findings.reduce((sum, f) => sum + SEVERITY_WEIGHT[f.severity], 0);
+  return Math.max(0, 100 - deduction);
 }
 
 /** Percentage of level-relevant checks passing, per WCAG level. */

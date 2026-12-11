@@ -13,7 +13,7 @@ level.
 ## How WCAG levels stack
 
 - **A** — minimum / blocking barriers.
-- **AA** — the standard target (ADA, Section 508, EN 301 549). **Includes all A.**
+- **AA** — the usual target. **Includes all A.**
 - **AAA** — enhanced. Rarely a full target; usually cherry-picked. **Includes A + AA.**
 
 So if the engagement targets **AA**, test every **A + AA** item below. Only test

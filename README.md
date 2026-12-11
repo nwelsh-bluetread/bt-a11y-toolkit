@@ -67,8 +67,8 @@ You'll be asked:
    [What a context doc adds](#what-a-context-doc-adds) below.
 2. **Project name.** Press Enter to accept the suggestion.
 3. **What you're auditing:** a mobile app, a website, or both.
-4. **The compliance level.** Choose **AA** unless told otherwise; it's the
-   legal standard.
+4. **The conformance level.** Choose **AA** unless told otherwise; it's the
+   usual target.
 5. **Screens.** The toolkit finds the app's screens in its code (and in your
    context doc) and lists them in the app's navigation order (the root stack
    first, then each tab in the order it's declared, with each tab's screens
@@ -306,6 +306,34 @@ like this:
 Re-running `npx bt-a11y` rewrites these lines in the standard form
 (`  - … (high)`, `  Note: …`) and doesn't drop any of them.
 
+**Report fields for each issue.** The details PDF prints a record for every
+finding: ID; page, build and workflow step; role; WCAG criterion and version;
+setup (browser and assistive technology); observed barrier and affected task;
+expected behavior; evidence location; severity rationale; recommended fix;
+owner; and retest status. The ID, page, build, criterion and fix come from the
+audit. Testers add the rest on lines indented four spaces under the issue
+(or open *Report details* under the issue in the checklist app):
+
+```
+- [!] **2.1.1, 2.1.2** Everything works with a keyboard, and there are no keyboard traps · `keyboard-operable`: Time slots can't be chosen with a keyboard (critical)
+    Step: Book an appointment › 3. Choose a time
+    Role: Patient
+    Setup: Chrome 131 + NVDA 2024.4 on Windows 11
+    Task: Choosing an appointment time
+    Expected: Each time slot can be reached with Tab and chosen with Enter
+    Evidence: evidence/book-time-keyboard.mp4
+    Why: Keyboard and screen reader users can't book at all
+    Owner: Web team
+```
+
+Every field is optional, and the same lines work under **Other findings**. A
+field left out prints as *Not recorded* (*Not assigned* for Owner), never as a
+guess. Automated findings fill in Setup (the tool) and Evidence (the file and
+line, or the element) themselves. Without *Why*, Severity says which tool rating
+set it, or "Tester's judgement; no reason recorded". Without *Expected*, it
+quotes the WCAG requirement. IDs (`F-3A9C1E`) are hashed from the issue, so
+they stay the same from one run to the next.
+
 **Can't reach or test a screen?** Add a Blocked line under its heading,
 with the reason if you know it. Blocked screens are listed in `report.md`,
 in the terminal, and in the PDF (with how many checks are still open), so the
@@ -415,8 +443,9 @@ npx bt-a11y report
 This creates:
 
 - **`a11y-audit/a11y-audit-summary-<date>.pdf`**: the client-ready executive
-  summary. It has a one-page cover (score, issue counts, key takeaway, top
-  priorities), results by WCAG principle, iOS vs Android, a plain-language
+  summary. It has a one-page cover (the scope statement, score, issue counts,
+  critical barriers), Tables 1 and 2 (scope and test conditions) with the
+  sign-off, results by WCAG principle, iOS vs Android, a plain-language
   WCAG reference table, what to fix first, the remediation path, and every
   finding with its screens and fix.
 - **`a11y-audit/report.md`**: the working report, with an overall score, a
@@ -475,14 +504,113 @@ and AA criterion has to pass. There's no partial pass, and N/A and Web only
 count as met. `report.md`, the terminal and the PDF all show this as "WCAG AA
 conformance: 8 of 45 applicable criteria pass" (for example).
 
-The 0–100 accessibility score is **not** a pass mark. It counts remaining
-issues, weighted by severity, so it can be 0 when a few shared fixes would clear
-most failures, or in the 90s while one failure still blocks conformance. Use
-the conformance count to judge how close the app is to passing.
+The 0–100 accessibility score is **not** a pass mark. It starts at 100 and
+subtracts 10 for each critical finding, 5 for each high, 2 for each medium and
+0.5 for each low, never going below 0. It isn't rounded, so anyone can
+recompute it from the severity counts. Excluded items and blocked screens
+weren't tested, so they add no findings and don't change it. Every report
+(guided audit, axe, Lighthouse, quick scan) uses this formula; Lighthouse's own
+score is never used. The wording is `SCORE_FORMULA` in `src/audit.ts`, and the
+website must say the same thing. Because it counts issues, the score can be 0
+when a few shared fixes would clear most failures, or in the 90s while one
+failure still blocks conformance. Use the conformance count to judge how close
+the app is to passing. The PDF won't build if its score doesn't match the
+formula for the findings it lists.
 
 N/A and Web only don't count for or against the score. Mark a check `[-]`
 only when the content doesn't exist; if it exists but you couldn't test it,
 leave it `[ ]` or mark the screen Blocked.
+
+#### Report info (required for the PDF)
+
+The PDF's cover carries a fixed scope statement (approved legal wording) that
+cites **Table 1** (pages, roles, languages, workflows) and **Table 2** (browser
+and assistive-technology combinations, methods, exclusions). Those facts live in
+`a11y-audit/report-info.json`. The first `npx bt-a11y report` writes a blank
+copy; the PDF isn't built until every field is filled in, so a blank never
+prints. The markdown reports are still written.
+
+```json
+{
+  "organization": "BlueTread",
+  "internal": { "product": "BScheduler" },
+  "dates": { "start": "2026-12-01", "end": "2026-12-09" },
+  "build": "BScheduler 4.12.0 (build 2291)",
+  "environment": "staging, https://staging.example.com",
+  "roles": ["Patient", "Front-desk staff"],
+  "languages": ["English (US)"],
+  "workflows": ["Book an appointment", "Cancel an appointment"],
+  "setups": [{ "platform": "Windows 11", "browser": "Chrome 131", "assistiveTech": "NVDA 2024.4" }],
+  "manualMethods": [],
+  "testData": { "generatedOnly": true, "accounts": ["patient1@example.com", "frontdesk1@example.com"], "allow": [] },
+  "exclusions": [
+    {
+      "item": "Visit-summary PDFs",
+      "type": "pdf",
+      "reason": "Generated by a third-party service",
+      "effect": "Book an appointment: the confirmation PDF (step 5) wasn't tested"
+    }
+  ],
+  "preparedBy": { "name": "…", "role": "…", "date": "2026-12-09" },
+  "reviewedBy": { "name": "…", "role": "…", "date": "2026-12-10" }
+}
+```
+
+- **`internal`**: `{ "product": … }` when BlueTread built the product it
+  assessed; `false` for a client's product. It must be set either way. An
+  internal report is titled **Internal validation** (it never says "audit"),
+  page 1 says who built and assessed the product, and it needs `reviewedBy`: a
+  second person, different from `preparedBy`, signing on or after `dates.end`.
+- **`exclusions`**: everything left out (PDFs, videos, third-party widgets,
+  native mobile apps), listed in Table 2 as untested. `type` is one of `pdf`,
+  `video`, `third-party`, `native-app` or `other`. `effect` says what leaving it
+  out means for the workflows that were tested, or
+  `"None: not part of any tested workflow"`. Use `[]` only when nothing was
+  excluded. Blocked screens are added automatically. In the checklist, leave the
+  checks for excluded content unchecked (`[ ]`), so they count as untested; never
+  mark them `[-]` (not applicable) or passed.
+- **`testData`**: audits use generated test records only, never real patient
+  or customer data. `generatedOnly` must be `true`, and `accounts` lists the test
+  accounts used (Table 2 prints both). Before building the PDF, the report
+  searches everything testers and tools saved in `a11y-audit/` (checklist notes,
+  screen reader transcripts, keyboard results, scan findings, retest notes) for
+  email addresses, phone numbers, Social Security numbers, card numbers, dates
+  of birth and medical record numbers. A match stops the PDF and lists the file
+  and line, with the value masked. Values on reserved test domains
+  (`example.com`, `.test`) and 555-01xx phone numbers are accepted; add other
+  generated values to `accounts` or `allow` (an exact value, or `"@domain"` for a
+  whole email domain). It only catches obvious slips; screenshots aren't read, so
+  take them with test accounts only. Playwright's raw output from
+  `bt-a11y sr test` (which holds page snapshots) is deleted after each run; set
+  `BT_SR_KEEP_TEST_RESULTS=1` to keep it for debugging.
+- **`manualMethods`**: extra manual methods. The checklist review and scripted
+  screen reader runs are listed automatically, as are the automated tools.
+- Dates are `YYYY-MM-DD`.
+
+#### Retest after fixes (optional)
+
+Once fixes are deployed, run `npx bt-a11y` and choose **Retest findings after
+fixes**. It asks for the build retested, the date and the conditions (browsers,
+assistive technology, environment; the default comes from `report-info.json`),
+lets you pick which findings to retest, then asks for each one: **Resolved**,
+**Persisted**, or **Could not be tested** (untested or blocked), with an optional
+note. Each prompt says whether the finding is still in the current results.
+Answers are saved to `a11y-audit/retest.json` as you go; choose **Finish later**
+to stop, and the same menu item to continue, start over, or remove the retest.
+
+Starting a retest saves a snapshot of the findings and their IDs as they are
+then, so later edits to the checklist don't change what was retested. The PDF
+then gets a **Retest** section with this sentence and a table of results:
+
+> We retested F-036FF1, F-C7DFBC and F-17D618 on BScheduler 4.12.1 (build 2310),
+> December 15, 2026, under Chrome 131 + NVDA 2024.4 on Windows 11, staging. Of 3
+> findings, 2 resolved, 1 persisted and 0 could not be tested.
+
+Each finding's *Retest* field shows its result and date. The PDF waits until
+every finding chosen for the retest has a result. A before/after score is
+printed only when the scope (level, pages, roles, languages, workflows, setups,
+exclusions, environment) and the scoring formula are exactly the same as when the
+snapshot was taken; otherwise the section says why it's left out.
 
 The PDF's "key takeaway" and principle summaries are written automatically
 from the findings. To use your own wording, create
@@ -496,8 +624,9 @@ from the findings. To use your own wording, create
 ```
 
 Any field in `a11y-audit/a11y-audit-summary.json` (the data the PDF is built
-from) can be overridden this way, including `principleSummaries`, `phases`,
-and `preparedBy`. Add `--no-pdf` to skip the PDF.
+from) can be overridden this way, including `principleSummaries` and `phases`, except
+the cover statement, its tables and the score formula (those come only from
+`report-info.json` and the findings). Add `--no-pdf` to skip the PDF.
 
 **Making sure the PDF passes accessibility checks.** The PDF itself has to be
 accessible (the PDF/UA-1 standard). The first time you build one, the toolkit
@@ -757,14 +886,15 @@ third — so the guided audit combines three sources and tracks every criterion:
 The report's coverage matrix lists each in-scope criterion (55 at AA) per
 platform with one status:
 
+Reports use only these five statuses:
+
 | Status | Meaning |
 | --- | --- |
-| ❌ Fail (n) | n findings map to it (from any source) |
-| ✅ Pass | Every checklist line covering it (on every screen) is answered and none failed it |
-| ➖ N/A | The tester marked it not applicable (e.g. no video) |
-| 🔎 Scan clear — verify | An automated check covers it and found nothing; still needs manual confirmation |
-| ⬜ Not tested | Nothing has looked at it yet |
-| — Doesn't apply | Not applicable to the platform (Bypass Blocks, Multiple Ways, and Text Spacing on native apps) |
+| ✅ Passed under stated conditions | Every checklist line covering it (on every screen) is answered and none failed it |
+| ❌ Failed (n) | n findings map to it (from any source) |
+| ⬜ Untested | Not every line is answered yet. *Scan found nothing* means an automated check covers it and found nothing; that still needs manual confirmation, so it isn't a pass |
+| ⊘ Blocked | The only lines left are on screens marked Blocked |
+| ➖ Not applicable, with the reason | *No such content*: testers marked it not applicable (e.g. no video). *Web only*: it doesn't apply to the platform (Bypass Blocks, Multiple Ways, and Text Spacing on native apps) |
 
 `report.json` includes the same matrix under `coverage`.
 
@@ -1346,8 +1476,8 @@ npm run scan:lighthouse -- https://example.com --jira --min-severity high
 ```
 
 When scanning multiple pages, every finding is tagged with the page it came
-from (`evidence.page`), the overall score is the **average** of the per-page
-accessibility scores, and the WCAG rollups aggregate every audit across all
+from (`evidence.page`), the overall score is the published formula (100 − 10/5/2/0.5
+per critical/high/medium/low finding) over every page's findings, and the WCAG rollups aggregate every audit across all
 pages. A page that fails to load is skipped with a warning rather than aborting
 the whole run.
 

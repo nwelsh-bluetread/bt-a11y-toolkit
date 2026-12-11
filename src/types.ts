@@ -112,7 +112,14 @@ export interface Finding {
   category?: string;
   /** Origin of the finding, e.g. "toolkit", "lighthouse", "axe", "wave". */
   source?: string;
+  /** What a tester recorded about it for the report (checklist "Step:", "Role:", … lines). */
+  details?: FindingDetails;
 }
+
+/** The per-finding record fields testers fill in, as checklist lines under an issue ("    Role: Patient"). */
+export const FINDING_DETAIL_KEYS = ["step", "role", "setup", "task", "expected", "evidence", "why", "owner"] as const;
+export type FindingDetailKey = (typeof FINDING_DETAIL_KEYS)[number];
+export type FindingDetails = Partial<Record<FindingDetailKey, string>>;
 
 /** The outcome of evaluating a single rule against a node tree. */
 export interface RuleResult {

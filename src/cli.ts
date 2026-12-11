@@ -844,16 +844,45 @@ async function runReportCommand(args: ParsedArgs): Promise<void> {
   }
   process.stdout.write(`WCAG 2.2 criteria coverage:\n${coverageSummaryLines(coverage).map((l) => `  ${l}`).join("\n")}\n`);
   const c = conformance(coverage);
-  process.stdout.write(`WCAG ${c.level} conformance: ${c.conformant ? "met" : "not yet met"}: ${c.pass} of ${c.applicable} applicable criteria pass. It's all or nothing: every one must pass.\n`);
+  process.stdout.write(`WCAG ${c.level}: ${c.conformant ? "conforms under the stated conditions" : "doesn't conform yet"}: ${c.pass} of ${c.applicable} applicable criteria passed under stated conditions. It's all or nothing: every one must pass.\n`);
   process.stdout.write(`\nReport written:\n  ${markdown}\n  ${json}\n`);
 
   if (args.pdf) {
     const { buildSummaryData, loadSummaryOverrides, summaryPdfName } = await import("./pdf/summary.js");
+    const { loadReportInfo, reportInfoPath } = await import("./pdf/report-info.js");
     const dir = join(process.cwd(), "a11y-audit");
-    const dataPath = join(dir, "a11y-audit-summary.json");
-    const pdfPath = join(dir, summaryPdfName());
-    writeFileSync(dataPath, JSON.stringify(buildSummaryData(reported, assessment, checklist, loadSummaryOverrides(dir)), null, 2) + "\n");
-    await buildPdf(dataPath, pdfPath);
+    // The PDF's cover statement cites these facts, so it isn't built with any of them blank.
+    const loaded = loadReportInfo(dir);
+    const { loadRetest, retestPath } = await import("./wizard/retest.js");
+    const retest = loadRetest(dir);
+    const { scanAuditFolder } = await import("./pdf/personal-data.js");
+    const td = loaded.info?.testData;
+    const personal = scanAuditFolder(dir, [...(td?.accounts ?? []), ...(td?.allow ?? [])]);
+    if (retest.problems.length) {
+      process.stderr.write(
+        `\nThe PDF wasn't built: the retest in ${retestPath(dir)} is incomplete.\n` +
+          retest.problems.map((p) => `  • ${p}\n`).join("") +
+          "  Finish it from the 'npx bt-a11y' menu (Retest findings), or delete the file to leave the retest out.\n",
+      );
+    } else if (personal.length) {
+      process.stderr.write(
+        `\nThe PDF wasn't built: evidence in ${dir} looks like it contains real personal data. Audits use generated test records only.\n` +
+          personal.slice(0, 20).map((h) => `  • ${h.file}${h.line ? `:${h.line}` : ""}: ${h.kind} ${h.masked}\n`).join("") +
+          (personal.length > 20 ? `  …and ${personal.length - 20} more\n` : "") +
+          "  Remove or replace it with generated values. If a value is a generated test record, add it to testData.accounts or testData.allow in report-info.json.\n",
+      );
+    } else if (!loaded.info) {
+      process.stderr.write(
+        `\nThe PDF wasn't built: ${reportInfoPath(dir)} is incomplete. The cover statement and Tables 1 and 2 need every field.\n` +
+          loaded.problems.map((p) => `  • ${p}\n`).join("") +
+          "  See \"Report info\" in the README for what each field means, then run 'bt-a11y report' again.\n",
+      );
+    } else {
+      const dataPath = join(dir, "a11y-audit-summary.json");
+      const pdfPath = join(dir, summaryPdfName());
+      writeFileSync(dataPath, JSON.stringify(buildSummaryData(reported, assessment, checklist, loadSummaryOverrides(dir), new Date(), loaded.info, retest.retest), null, 2) + "\n");
+      await buildPdf(dataPath, pdfPath);
+    }
   }
   if (args.jira) await fileJiraTickets(assessment, args);
 }

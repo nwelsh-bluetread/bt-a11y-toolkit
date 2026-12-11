@@ -135,11 +135,12 @@ export function quickSummaryData(session: AuditSession, assessment: Assessment, 
   const n = assessment.findings.length;
   return {
     ...data,
+    kind: "quick-scan",
     scope: `1 page · ${url}`,
     subtitle: `Quick automated scan of one page against WCAG 2.2 Level ${project.targetLevel}, using ${tools.join(" and ")}. No manual testing was done, so this is a starting point, not a conformance assessment. Results are organized by the four POUR principles:`,
     keyTakeaway:
       n === 0
-        ? "The automated scanners found no issues on this page. They cover only part of WCAG, so keyboard, screen reader, and zoom testing is still needed before treating it as conformant."
+        ? "The automated scanners found no issues on this page. They cover only part of WCAG, so keyboard, screen reader, and zoom testing is still needed before drawing any conclusion about conformance."
         : data.keyTakeaway.replace(/ on Web\b/, " on this page"),
     footer:
       `Automated checks only (${tools.join(", ")}) on ${url}. Automated scanners cover roughly 30–40% of WCAG success criteria; ` +
@@ -157,7 +158,7 @@ function quickScanMarkdown(session: AuditSession, assessment: Assessment): strin
   ].join(" ");
   return formatMarkdown(assessment)
     .replace("# Accessibility Assessment", `# Accessibility Quick Scan — ${session.project.name}\n\n${intro}`)
-    .replace(/^- \*\*Overall score:\*\* (\d+)%$/m, (line) => `${line} (issue load, not a pass mark)`)
+    .replace(/^(- \*\*Overall score:\*\* [\d.]+\/100) \(/m, "$1: an issue load, not a pass mark (")
     .replace(/\n## Findings\n/, `\n${formatConformanceMarkdown(coverage)}\n\n## Findings\n`);
 }
 

@@ -24,7 +24,7 @@ h1 { font-size: 24pt; }
 .masthead { grid-template-columns: 1fr; padding-bottom: 5px; }
 .lede { max-width: none; }
 h2.section { font-size: 13pt; margin: 4px 0 3px; }
-.why { display: grid; grid-template-columns: 1fr 1.9fr 1fr 1fr; gap: 16px; }
+.why { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .why p b { color: var(--ink); font-weight: 700; }
 .why section { border-top: 3px solid var(--teal); padding-top: 6px; }
 .why h3 { font-size: 10.5pt; line-height: 1.2; margin-bottom: 3px; }
@@ -100,10 +100,6 @@ const html = `<!doctype html>
       <p>Thousands of U.S. accessibility lawsuits are filed every year. An audit shows where you stand.</p>
     </section>
     <section>
-      <h3>New legal deadlines</h3>
-      <p><b>ADA Title II</b> (Apr 2027–28): state and local governments, public universities, special districts. <b>EU Accessibility Act</b> (2025): businesses selling to EU consumers. <b>Section 508</b>: federal agencies and vendors.</p>
-    </section>
-    <section>
       <h3>Contracts and RFPs</h3>
       <p>Buyers ask for a VPAT or proof of WCAG AA before they sign.</p>
     </section>
@@ -121,14 +117,14 @@ const html = `<!doctype html>
       <p class="q">Can people use it at all?</p>
       <p>The bare minimum (31 criteria).</p>
       <ul><li>Works with a keyboard alone</li><li>Images have text descriptions</li><li>Videos have captions</li></ul>
-      <p class="who"><b>Effort:</b> lowest (code fixes).<br><b>Return:</b> removes blockers; rarely enough alone for legal or contract needs.</p>
+      <p class="who"><b>Effort:</b> lowest (code fixes).<br><b>Return:</b> removes blockers; rarely all a contract or RFP asks for.</p>
     </li>
     <li>
       <h3>Level AA <span class="rec">Recommended</span></h3>
       <p class="q">Can people use it comfortably?</p>
-      <p>What laws and contracts cite (24 more).</p>
+      <p>The level most standards and contracts reference (24 more).</p>
       <ul><li>Text has enough contrast to read</li><li>Works when zoomed to 200%</li><li>Keyboard focus is always visible</li></ul>
-      <p class="who"><b>Added effort:</b> moderate (design and front-end, done with A).<br><b>Return:</b> meets laws and contracts; the biggest drop in legal risk.</p>
+      <p class="who"><b>Added effort:</b> moderate (design and front-end, done with A).<br><b>Return:</b> what most contracts and RFPs ask for; the biggest gain for users.</p>
     </li>
     <li>
       <h3>Level AAA</h3>
@@ -153,7 +149,7 @@ const html = `<!doctype html>
       <div class="tiles">
         <div class="tile status-tile">
           <p class="eyebrow">Score</p>
-          <p class="score-big"><strong>71</strong><span>/ 100</span><span class="conf-pill">Not yet conformant</span></p>
+          <p class="score-big"><strong>71</strong><span>/ 100</span><span class="conf-pill">Doesn&#39;t conform yet</span></p>
         </div>
         <div class="tile"><p class="big">1</p><p><span class="sev-ink sev-critical">${shape('critical')}</span>Critical</p></div>
         <div class="tile"><p class="big">2</p><p><span class="sev-ink sev-high">${shape('high')}</span>High</p></div>
@@ -178,7 +174,7 @@ const html = `<!doctype html>
           <tr><td>${badge('low', 'Low')}</td><td class="num">−0.5</td><td>Minor annoyance</td></tr>
         </tbody>
       </table>
-      <p class="fine">Scaled to your product's size. The score tracks progress; conformance means zero failures.</p>
+      <p class="fine">Score = 100 minus these points, never below 0. It tracks progress; conformance means zero failures.</p>
     </section>
   </div>
 

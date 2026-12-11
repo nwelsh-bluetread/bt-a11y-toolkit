@@ -76,7 +76,7 @@ export function comparePlatforms(
         total: rows.length,
         failed: rows.filter((r) => r.status === "fail" && r.reviewed !== false).length,
       },
-      criteria: coverage.summary[target] ?? { fail: 0, pass: 0, na: 0, "scan-clear": 0, "not-tested": 0, "not-applicable": 0 },
+      criteria: coverage.summary[target] ?? { fail: 0, pass: 0, na: 0, blocked: 0, "scan-clear": 0, "not-tested": 0, "not-applicable": 0 },
       blocked: blocked.filter((b) => b.platforms.includes(target)).length,
     };
   });
@@ -131,12 +131,13 @@ export function comparePlatforms(
 }
 
 const STATUS_WORD: Record<CoverageStatus, string> = {
-  fail: "❌ Fail",
-  pass: "✅ Pass",
-  na: "➖ N/A",
-  "scan-clear": "🔎 Scan clear",
-  "not-tested": "⬜ Not tested yet",
-  "not-applicable": "🌐 Web only",
+  fail: "❌ Failed",
+  pass: "✅ Passed under stated conditions",
+  na: "➖ Not applicable",
+  blocked: "⊘ Blocked",
+  "scan-clear": "⬜ Untested",
+  "not-tested": "⬜ Untested",
+  "not-applicable": "➖ Not applicable (web only)",
 };
 
 /** "· iOS only", "· iOS + Android" — for finding headings when the audit covers several platforms. */
@@ -164,9 +165,10 @@ export function formatPlatformMarkdown(c: PlatformComparison, limit = 10): strin
     row("Medium / low", (s) => `${s.findings.medium} / ${s.findings.low}`),
     row("Checklist checks done", (s) => `${s.checks.answered} of ${s.checks.total}`),
     row("Checks failed", (s) => s.checks.failed),
-    row("WCAG criteria failing", (s) => s.criteria.fail),
-    row("WCAG criteria passing", (s) => s.criteria.pass),
-    row("Not tested yet", (s) => s.criteria["not-tested"] + s.criteria["scan-clear"]),
+    row("WCAG criteria failed", (s) => s.criteria.fail),
+    row("WCAG criteria passed under stated conditions", (s) => s.criteria.pass),
+    row("WCAG criteria untested", (s) => s.criteria["not-tested"] + s.criteria["scan-clear"]),
+    ...(c.summaries.some((s) => s.criteria.blocked) ? [row("WCAG criteria blocked", (s) => s.criteria.blocked)] : []),
     ...(c.summaries.some((s) => s.blocked) ? [row("Blocked screens", (s) => s.blocked)] : []),
     "",
     `**${c.shared}** problem${c.shared === 1 ? " was" : "s were"} found on ${c.targets.length === 2 ? "both platforms" : "every platform"}; ${c.targets.map((t) => `**${c.only[t]?.reduce((n, i) => n + i.screens.length, 0) ?? 0}** only on ${PLATFORM_LABEL[t]}`).join(", ")}.`,
