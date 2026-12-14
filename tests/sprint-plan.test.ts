@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { findingsToAssessment } from "../src/audit.js";
 import { buildSummaryData, sprintPlanRendererPath, type SummaryFinding } from "../src/pdf/summary.js";
 import type { Finding } from "../src/types.js";
+import { MANUAL_CHECKLIST } from "../src/checklist.js";
 import { wcag } from "../src/wcag.js";
 import { emptyChecklist } from "../src/wizard/checklist-md.js";
 import { runWizard, type WizardDeps } from "../src/wizard/index.js";
@@ -16,6 +17,7 @@ import {
   loadEstimateOverrides,
   loadSprintSettings,
   teamCapacity,
+  testerNote,
   themedOrder,
   packSprints,
   planItems,
@@ -132,9 +134,40 @@ describe("screen names", () => {
   });
 
   it("keeps the F-ID and screens in the plan JSON", () => {
-    const item = planItems(data, {}, 0).find((i) => i.title === "Password field blocks paste")!;
+    const item = planItems(data, {}, 0).find((i) => i.notes.includes("Password field blocks paste"))!;
     expect(item.id).toMatch(/^F-[0-9A-F]{6,}$/);
     expect(item).toMatchObject({ screens: ["Login"], where: "1 screen: Login" });
+  });
+});
+
+describe("issue text: the tester's comment, else the issue's own title", () => {
+  const f = (rule: string, title: string, extra: Partial<SummaryFinding> = {}): SummaryFinding => ({
+    id: "F-1", title, group: "g", rule, severity: "medium", reportedBy: "manual", wcag: ["1.3.4"], pages: ["Login"], description: title, ...extra,
+  });
+
+  it("knows a comment from a scan finding or a check failed without one", () => {
+    expect(testerNote(f("rn-orientation-lock", "Screen orientation is locked"))).toBeUndefined();
+    const check = MANUAL_CHECKLIST.find((c) => c.id === "input-labels")!;
+    expect(testerNote(f("manual:input-labels", check.failTitle, { description: `${check.failTitle}. Marked as failing in the manual checklist (check: ${check.title}).` }))).toBeUndefined();
+    expect(testerNote(f("manual:input-labels", "Search field has no label"))).toBe("Search field has no label");
+    expect(testerNote(f("manual:other", "Chat bubble overlaps the tab bar"))).toBe("Chat bubble overlaps the tab bar");
+    expect(testerNote(f("manual:other", "x", { description: "y".repeat(400) }))!.length).toBe(160);
+  });
+
+  it("titles a component's logs by the check, keeps every comment, and puts the component in its own column", () => {
+    const check = MANUAL_CHECKLIST.find((c) => c.id === "input-labels")!;
+    const logs = ["TabItemLong isn't announced as selected", "TabItemLong has no name"].map((t) =>
+      f("manual:input-labels", t, { group: "component|tabitemlong", component: "TabItemLong" }),
+    );
+    expect(planItems({ findings: logs, pageNoun: "screen" }, {}, 0)[0]).toMatchObject({
+      title: check.failTitle,
+      notes: ["TabItemLong isn't announced as selected", "TabItemLong has no name"],
+      component: "TabItemLong",
+    });
+  });
+
+  it("titles scan findings by the rule, with no notes", () => {
+    expect(planItems({ findings: [f("rn-orientation-lock", "App orientation lock")], pageNoun: "screen" }, {}, 0)[0]).toMatchObject({ title: "App orientation lock", notes: [] });
   });
 });
 
@@ -181,7 +214,7 @@ describe("component column", () => {
 
 describe("packSprints", () => {
   const item = (id: string, plan: number, severity: PlanItem["severity"] = "high", fixType: PlanItem["fixType"] = "names", component?: string): PlanItem => ({
-    id, title: id, severity, fixType, wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", screens: [], on: "App-wide", hours: [plan, plan], total: [plan, plan], plan, sprints: [],
+    id, title: id, severity, fixType, wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", screens: [], notes: [], on: "App-wide", hours: [plan, plan], total: [plan, plan], plan, sprints: [],
     ...(component ? { component } : {}),
   });
 
@@ -213,7 +246,7 @@ describe("packSprints", () => {
 
 describe("themedOrder", () => {
   const item = (id: string, severity: PlanItem["severity"], fixType: PlanItem["fixType"], component?: string, findings = 1): PlanItem => ({
-    id, title: id, severity, fixType, wcag: [], findings, places: 1, repeats: 0, where: "", screens: [], on: "App-wide", hours: [1, 1], total: [1, 1], plan: 1, sprints: [],
+    id, title: id, severity, fixType, wcag: [], findings, places: 1, repeats: 0, where: "", screens: [], notes: [], on: "App-wide", hours: [1, 1], total: [1, 1], plan: 1, sprints: [],
     ...(component ? { component } : {}),
   });
 
@@ -287,14 +320,26 @@ describe("buildSprintPlan", () => {
     const html = renderSprintPlan({ title: "Acme App", generated: "2026-12-11T00:00:00Z", targetLevel: "AA", scope: "4 screens", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan } satisfies SprintPlanData);
     expect(html).toContain("Sprint <em>roadmap</em>");
     expect(html).toContain("3.3.8 Accessible Authentication (Minimum)");
-    // Issues are named by criterion and title; the F-IDs stay in the JSON only.
+    // The F-IDs stay in the JSON only.
     for (const it of plan.items) expect(html).not.toContain(it.id);
-    expect(html).toContain('<span class="crit-id mono">3.3.8</span> Password field blocks paste');
+    // Each criterion is a section, named once; the tester's comment is the issue.
+    expect(html).toMatch(/scope="rowgroup">3\.3\.8 Accessible Authentication \(Minimum\)<span class="theme-n">1 issue · [\d.]+h<\/span><\/th><\/tr>\s*<tr><td>.*?<\/td><td>Password field blocks paste</);
+    expect(html).toContain('scope="rowgroup">4.1.2 Name, Role, Value<');
+    // Within a sprint: the section with the most severe issue first, then by criterion number.
+    const sev = (id: string, n: number) => Math.min(...plan.items.filter((i) => i.wcag[0] === id && i.sprints.includes(n)).map((i) => ["critical", "high", "medium", "low"].indexOf(i.severity)));
+    const cards = html.split('<section class="card sprint">').slice(1).map((c) => c.slice(0, c.indexOf("</section>")));
+    expect(cards.length).toBe(plan.sprints.length);
+    cards.forEach((card, i) => {
+      const order = [...card.matchAll(/scope="rowgroup">([\d.]+) /g)].map((m) => m[1]!);
+      expect(order).toEqual([...order].sort((a, b) => sev(a, i + 1) - sev(b, i + 1) || a.localeCompare(b, undefined, { numeric: true })));
+    });
     expect(html).toContain("1 screen: Login");
     expect(html).toContain("4 screens: Login, Inbox, Profile + 1 more");
-    expect(html).toContain('<th colspan="4" scope="rowgroup">Accessible names &amp; text alternatives');
     expect(html).toContain('<span class="mono">StyledModal</span>');
     expect(html).toMatch(/Blockers first<\/p>\s*<h3>/);
+    // Short fix-type names in sprint titles.
+    expect(html).not.toContain("<h3>Text size, reflow");
+    expect(html).toMatch(/<h3>(Layout|Forms|Names & labels|Names &amp; labels)[^<]*<\/h3>/);
     expect(html).toContain("January 4, 2027");
   });
 });

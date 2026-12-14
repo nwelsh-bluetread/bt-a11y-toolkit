@@ -24,6 +24,7 @@ import { join } from "node:path";
 import type { ScreenInfo } from "../code-scan/screens.js";
 import type { SummaryData, SummaryFinding } from "../pdf/summary.js";
 import type { Severity } from "../types.js";
+import { MANUAL_CHECKLIST } from "../checklist.js";
 import { WCAG } from "../wcag.js";
 import { componentName } from "./quick-wins.js";
 
@@ -48,6 +49,8 @@ export type FixType =
 
 export interface FixTypeEstimate {
   label: string;
+  /** One or two words, for sprint titles: "Keyboard", "Layout". */
+  short: string;
   /** Working out the fix and making it the first time. */
   first: Hours;
   /** Each further place to change (code location, element, page). */
@@ -55,20 +58,20 @@ export interface FixTypeEstimate {
 }
 
 export const FIX_TYPES: Record<FixType, FixTypeEstimate> = {
-  names: { label: "Accessible names & text alternatives", first: [0.5, 1.5], each: [0.15, 0.5] },
-  semantics: { label: "Roles, structure & state", first: [1, 2], each: [0.25, 0.5] },
-  contrast: { label: "Color & contrast", first: [1, 3], each: [0.1, 0.25] },
-  layout: { label: "Text size, reflow & layout", first: [4, 10], each: [0.5, 1.5] },
-  keyboard: { label: "Keyboard & focus", first: [3, 6], each: [0.5, 1.5] },
-  pointer: { label: "Gestures & pointer input", first: [3, 6], each: [1, 2] },
-  target: { label: "Touch target size", first: [1, 2], each: [0.25, 0.5] },
-  announce: { label: "Announcements & status messages", first: [2, 4], each: [0.5, 1] },
-  forms: { label: "Forms, input & errors", first: [2, 5], each: [0.5, 1.5] },
-  media: { label: "Captions & media alternatives", first: [2, 6], each: [1, 3] },
-  motion: { label: "Motion, timing & animation", first: [2, 4], each: [0.5, 1.5] },
-  content: { label: "Content & wording", first: [0.5, 1], each: [0.1, 0.25] },
-  navigation: { label: "Navigation & consistency", first: [4, 8], each: [0.5, 1] },
-  investigate: { label: "Needs investigation", first: [2, 4], each: [0.5, 1] },
+  names: { label: "Accessible names & text alternatives", short: "Names & labels", first: [0.5, 1.5], each: [0.15, 0.5] },
+  semantics: { label: "Roles, structure & state", short: "Roles & state", first: [1, 2], each: [0.25, 0.5] },
+  contrast: { label: "Color & contrast", short: "Contrast", first: [1, 3], each: [0.1, 0.25] },
+  layout: { label: "Text size, reflow & layout", short: "Layout", first: [4, 10], each: [0.5, 1.5] },
+  keyboard: { label: "Keyboard & focus", short: "Keyboard", first: [3, 6], each: [0.5, 1.5] },
+  pointer: { label: "Gestures & pointer input", short: "Gestures", first: [3, 6], each: [1, 2] },
+  target: { label: "Touch target size", short: "Touch targets", first: [1, 2], each: [0.25, 0.5] },
+  announce: { label: "Announcements & status messages", short: "Announcements", first: [2, 4], each: [0.5, 1] },
+  forms: { label: "Forms, input & errors", short: "Forms", first: [2, 5], each: [0.5, 1.5] },
+  media: { label: "Captions & media alternatives", short: "Media", first: [2, 6], each: [1, 3] },
+  motion: { label: "Motion, timing & animation", short: "Motion", first: [2, 4], each: [0.5, 1.5] },
+  content: { label: "Content & wording", short: "Content", first: [0.5, 1], each: [0.1, 0.25] },
+  navigation: { label: "Navigation & consistency", short: "Navigation", first: [4, 8], each: [0.5, 1] },
+  investigate: { label: "Needs investigation", short: "Investigation", first: [2, 4], each: [0.5, 1] },
 };
 
 /** Checking a repeat (the same problem on another screen) once its shared fix is in. */
@@ -196,6 +199,8 @@ export interface PlanItem {
   where: string;
   /** Every screen or page it was found on (URLs as their path), not counting app-wide. */
   screens: string[];
+  /** What testers wrote about it, one entry per distinct comment. Empty for scan findings and checks failed without a comment. */
+  notes: string[];
   /** "1 screen: Dashboard", "8 screens: Login, … + 5 more", or "App-wide". */
   on: string;
   /** The component (or file, or web element) to change, when there's one to name: "StyledModal", "Checkbox + 1 more". */
@@ -257,7 +262,7 @@ export interface SprintPlan {
   criteria: CriterionPlan[];
   totals: { findings: number; issues: number; places: number; repeats: number; hours: Hours; plan: number; weeks: number; teamWeeks: Hours; planTeamWeeks: number };
   /** Fix types used, with the hours behind them, for the method table. */
-  fixTypes: Array<{ type: FixType; label: string; first: Hours; each: Hours; issues: number }>;
+  fixTypes: Array<{ type: FixType; label: string; short: string; first: Hours; each: Hours; issues: number }>;
 }
 
 const RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -370,6 +375,31 @@ function whereText(group: SummaryFinding[], noun: string, screens: string[]): st
   return [lead, screensText(screens, noun) || (appWide ? "App-wide" : "")].filter(Boolean).join(" · ") || "App-wide";
 }
 
+const CHECKS = new Map(MANUAL_CHECKLIST.map((c) => [c.id, c]));
+const NOTE_MAX = 160;
+
+/**
+ * A tester's own comment on a finding, or undefined for scan findings and checklist
+ * checks failed without one (their text is the check's generic wording).
+ */
+export function testerNote(f: SummaryFinding): string | undefined {
+  if (!f.rule.startsWith("manual:")) return undefined;
+  const check = CHECKS.get(f.rule.slice("manual:".length));
+  if (check && f.title === check.failTitle) return undefined;
+  const text = (f.description || f.title).trim();
+  if (!text || (!check && /^Problem in /.test(text) && f.component)) return undefined;
+  return text.length > NOTE_MAX ? `${text.slice(0, NOTE_MAX - 1).trimEnd()}…` : text;
+}
+
+/** The issue's own name: the scan rule's title, or the checklist check's failure wording. Never a tester's comment or component. */
+function genericTitle(group: SummaryFinding[]): string {
+  const scan = group.find((f) => !f.rule.startsWith("manual:"));
+  if (scan) return scan.title;
+  const check = CHECKS.get(group[0]!.rule.slice("manual:".length));
+  if (check) return check.failTitle;
+  return group.find((f) => !testerNote(f))?.title ?? "Issue found in manual testing";
+}
+
 /** One plan item per finding group (F-ID, kept in the JSON; the PDF shows the criterion and title), highest severity first, then the most findings cleared per hour. */
 export function planItems(
   data: Pick<SummaryData, "findings" | "pageNoun">,
@@ -401,7 +431,8 @@ export function planItems(
     const total = hours.map((h) => round(h * (1 + qaPercent / 100), 0.25)) as Hours;
     items.push({
       id,
-      title: lead.component ? `'${lead.component}' component` : lead.title,
+      title: genericTitle(group),
+      notes: [...new Set(group.map(testerNote).filter((n): n is string => Boolean(n)))],
       severity,
       fixType,
       wcag,
@@ -599,7 +630,7 @@ export function buildSprintPlan(
       .filter((t) => used.includes(t))
       .map((t) => {
         const est = { ...FIX_TYPES[t], ...overrides.fixTypes?.[t] };
-        return { type: t, label: est.label, first: est.first, each: est.each, issues: items.filter((it) => it.fixType === t).length };
+        return { type: t, label: est.label, short: est.short, first: est.first, each: est.each, issues: items.filter((it) => it.fixType === t).length };
       }),
   };
 }
@@ -697,7 +728,7 @@ export function sprintPlanConsole(plan: SprintPlan): string[] {
     `${plan.sprints.length} sprint${plan.sprints.length === 1 ? "" : "s"} of ${plan.settings.sprintWeeks} week${plan.settings.sprintWeeks === 1 ? "" : "s"} at ${h(plan.capacity)} each (${teamText(plan.settings.team)})`,
     ...plan.sprints.map(
       (s) =>
-        `  Sprint ${s.n}${s.start ? ` (${s.start} → ${s.end})` : ""}${s.blockers ? " · blockers first" : ""}: ${s.themes.map((t) => FIX_TYPES[t].label).join(", ")} · ${s.items.length} issue${s.items.length === 1 ? "" : "s"}, ${h(s.planned)} of ${h(s.capacity)}${s.criteriaCleared.length ? ` · criteria cleared: ${s.criteriaCleared.join(", ")}` : ""}`,
+        `  Sprint ${s.n}${s.start ? ` (${s.start} → ${s.end})` : ""}${s.blockers ? " · blockers first" : ""}: ${s.themes.map((t) => FIX_TYPES[t].short).join(", ")} · ${s.items.length} issue${s.items.length === 1 ? "" : "s"}, ${h(s.planned)} of ${h(s.capacity)}${s.criteriaCleared.length ? ` · criteria cleared: ${s.criteriaCleared.join(", ")}` : ""}`,
     ),
   ];
 }

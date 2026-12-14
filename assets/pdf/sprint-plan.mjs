@@ -52,8 +52,27 @@ export function renderSprintPlan(data) {
     { n: plan.criteria.length, label: 'Failing WCAG criteria' },
   ];
 
-  // Issues are named by their main WCAG criterion and title; the F-IDs stay in the JSON.
-  const issueName = (it) => `${it.wcag[0] ? `<span class="crit-id mono">${esc(it.wcag[0])}</span> ` : ''}${esc(it.title)}`;
+  // Issues sit under their main WCAG criterion, named once per section. An issue reads as what the
+  // tester wrote about it; with no comment (scan findings, bare checklist fails), its own title. The F-IDs stay in the JSON.
+  const NOTES_SHOWN = 3;
+  const SEV_ORDER = ['critical', 'high', 'medium', 'low'];
+  const issueName = (it) => {
+    const notes = it.notes ?? [];
+    if (!notes.length) return esc(it.title);
+    return `${esc(notes[0])}${notes.slice(1, NOTES_SHOWN).map((n) => `<span class="note">${esc(n)}</span>`).join('')}${notes.length > NOTES_SHOWN ? `<span class="note muted">+ ${plural(notes.length - NOTES_SHOWN, 'more note')}</span>` : ''}`;
+  };
+  const critName = new Map(plan.criteria.map((c) => [c.id, c.name]));
+  const critOf = (it) => it.wcag[0] ?? '';
+  const critTitle = (id) => (id ? `${id} ${critName.get(id) ?? ''}`.trim() : 'No WCAG criterion');
+  const byNumber = (a, b) => (!a ? 1 : !b ? -1 : a.localeCompare(b, undefined, { numeric: true }));
+  /** One table section per criterion: its heading once, then its issues. `rows` keep their order within a section. */
+  const criterionSections = (rows, ids, cols, row, total = (list) => h(list.reduce((n, r) => n + r.hours, 0))) => ids.map((id) => {
+    const list = rows.filter((r) => critOf(r.it) === id);
+    return `<tbody>
+          <tr class="theme-row"><th colspan="${cols}" scope="rowgroup">${esc(critTitle(id))}<span class="theme-n">${plural(list.length, 'issue')} · ${total(list)}</span></th></tr>
+          ${list.map(row).join('')}
+        </tbody>`;
+  }).join('');
   const fixLabel = (it) => plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType;
   const alsoFails = (it) => (it.wcag.length > 1 ? ` · also fails ${it.wcag.slice(1).join(', ')}` : '');
 
@@ -63,26 +82,29 @@ export function renderSprintPlan(data) {
       : it.componentFrom === 'screen' ? `<span class="muted">${esc(it.component.includes(' + ') ? noun.split('/').map((n) => `${n}s`).join('/') : noun)}: <span class="mono">${esc(it.component)}</span></span>`
       : `<span class="mono">${esc(it.component)}</span>`;
   const screenExample = plan.items.find((it) => it.componentFrom === 'screen' && !it.component.includes(' + '))?.component;
-  const typeLabel = (type) => plan.fixTypes.find((f) => f.type === type)?.label ?? type;
-  const themeTitle = (themes) => (themes.length > 3 ? `${themes.slice(0, 3).map(typeLabel).join(', ')} + ${themes.length - 3} more` : themes.map(typeLabel).join(', '));
+  // Sprint titles use the short fix-type names: "Layout, keyboard and names & labels".
+  const shortLabel = (type) => plan.fixTypes.find((f) => f.type === type)?.short ?? plan.fixTypes.find((f) => f.type === type)?.label ?? type;
+  const themeTitle = (themes) => {
+    const words = themes.map(shortLabel).map((w, i) => (i ? w[0].toLowerCase() + w.slice(1) : w));
+    const shown = words.length > 4 ? [...words.slice(0, 3), `${words.length - 3} more`] : words;
+    return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0] ?? '';
+  };
 
-  // A sprint works through its themes in order: one table section per fix type, a component's issues together.
+  // A sprint is titled by its fix types; inside, its issues are grouped by WCAG criterion, in the order they're worked.
   const sprintCard = (sp) => {
     const load = Math.min(100, Math.round((sp.planned / sp.capacity) * 100));
     const rows = sp.items.map((x) => ({ ...x, it: items.get(x.id) }));
     const themes = sp.themes ?? [...new Set(rows.map((r) => r.it.fixType))];
     const blockers = sp.blockers ?? rows.some((r) => r.it.severity === 'critical');
-    const section = (type) => {
-      const list = rows.filter((r) => r.it.fixType === type);
-      const hrs = list.reduce((n, r) => n + r.hours, 0);
-      return `<tbody>
-          <tr class="theme-row"><th colspan="4" scope="rowgroup">${esc(typeLabel(type))}<span class="theme-n">${plural(list.length, 'issue')} · ${h(hrs)}</span></th></tr>
-          ${list.map(({ it, hours: hh }) => {
-            const cont = it.sprints.length > 1 ? ` <span class="muted">(part ${it.sprints.indexOf(sp.n) + 1} of ${it.sprints.length})</span>` : '';
-            return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.on ?? it.where)}</span></td><td class="component">${componentCell(it)}</td><td class="num">${h(hh)}</td></tr>`;
-          }).join('')}
-        </tbody>`;
+    const row = ({ it, hours: hh }) => {
+      const cont = it.sprints.length > 1 ? ` <span class="muted">(part ${it.sprints.indexOf(sp.n) + 1} of ${it.sprints.length})</span>` : '';
+      return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.on ?? it.where)}</span></td><td class="component">${componentCell(it)}</td><td class="num">${h(hh)}</td></tr>`;
     };
+    // Sections: the one with the most severe issue first, then by criterion number; issues by severity within.
+    const rank = (it) => SEV_ORDER.indexOf(it.severity);
+    rows.sort((a, b) => rank(a.it) - rank(b.it));
+    const worst = (id) => Math.min(...rows.filter((r) => critOf(r.it) === id).map((r) => rank(r.it)));
+    const ids = [...new Set(rows.map((r) => critOf(r.it)))].sort((a, b) => worst(a) - worst(b) || byNumber(a, b));
     return `
     <section class="card sprint">
       <header>
@@ -95,7 +117,7 @@ export function renderSprintPlan(data) {
       <span class="score-track light" aria-hidden="true"><span style="width:${load}%"></span></span>
       <table>
         <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col">Component</th><th scope="col" class="num">Hours</th></tr></thead>
-        ${themes.map(section).join('')}
+        ${criterionSections(rows, ids, 4, row)}
       </table>
       <p class="fine">Clears ${plural(sp.findingsCleared, 'finding')}${sp.criteriaCleared.length ? ` · ${sp.criteriaCleared.length === 1 ? 'criterion' : 'criteria'} expected to stop failing: <strong>${sp.criteriaCleared.map(esc).join(', ')}</strong>` : ''}.</p>
     </section>`;
@@ -111,11 +133,17 @@ export function renderSprintPlan(data) {
 
   const issueTable = `
   <h2>Effort by <em>unique</em> issue</h2>
-  <p class="ref-intro">One row per unique issue, named by the WCAG criterion it fails. <strong>Places</strong> are the code locations, elements or ${noun}s to change; <strong>repeats</strong> are other ${noun}s where the same fix already applies and only needs checking.</p>
+  <p class="ref-intro">One row per unique issue, grouped by the WCAG criterion it fails. <strong>Places</strong> are the code locations, elements or ${noun}s to change; <strong>repeats</strong> are other ${noun}s where the same fix already applies and only needs checking.</p>
   <table class="issues-plan">
     <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col" class="num">Places</th><th scope="col" class="num">Repeats</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Sprint</th></tr></thead>
-    <tbody>${plan.items.map((it) => `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}<span class="where">${esc(it.where)}</span><span class="where">${esc(fixLabel(it))}${esc(alsoFails(it))}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`).join('')}
-    <tr class="total"><td colspan="2">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))} for this team</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
+    ${criterionSections(
+      plan.items.map((it) => ({ it, hours: it.plan })),
+      [...new Set(plan.items.map(critOf))].sort(byNumber),
+      6,
+      ({ it }) => `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}<span class="where">${esc(it.where)}</span><span class="where">${esc(fixLabel(it))}${esc(alsoFails(it))}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`,
+      (list) => hours(list.reduce((r, x) => [r[0] + x.it.total[0], r[1] + x.it.total[1]], [0, 0]).map((n) => Math.round(n * 4) / 4)),
+    )}
+    <tbody><tr class="total"><td colspan="2">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))} for this team</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
   </table>`;
 
   const method = `
@@ -201,9 +229,9 @@ const EXTRA_CSS = `
 .score-track.light { background: var(--page); border: 1px solid var(--divider); margin-bottom: 10px; }
 .score-track.light span { background: var(--teal); }
 .sprint td:first-child, .issues-plan td:first-child { width: 72px; }
-.crit-id { font-weight: 700; color: var(--ink); margin-right: 2px; }
+.note { display: block; margin-top: 3px; padding-left: 8px; border-left: 2px solid var(--divider); }
 .sprint td.component { width: 1.5in; font-size: 7.5pt; color: var(--text-2); overflow-wrap: anywhere; }
-.sprint .theme-row th { font: 700 8.5pt var(--body); text-transform: none; letter-spacing: 0; color: var(--teal-hover); background: var(--teal-soft); border-bottom: 1px solid var(--divider); padding: 5px 6px; }
+.theme-row th { font: 700 8.5pt var(--body); text-transform: none; letter-spacing: 0; color: var(--teal-hover); background: var(--teal-soft); border-bottom: 1px solid var(--divider); padding: 5px 6px; }
 .theme-n { font: 400 7pt var(--mono-font); color: var(--text-3); margin-left: 8px; }
 .where { display: block; font: 400 6.5pt var(--mono-font); color: var(--text-3); margin-top: 2px; }
 .crit-plan th[scope="row"] { font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 8.5pt; color: var(--ink); background: none; border-bottom: 1px solid var(--divider); }

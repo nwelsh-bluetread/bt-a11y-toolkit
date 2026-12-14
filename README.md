@@ -629,7 +629,7 @@ client PDF, `a11y-sprint-plan-YYYY-MM-DD.pdf`, with:
 - a roadmap: the unique issues in each sprint, its load against capacity, and the
   WCAG criteria expected to stop failing by the end of it
 - every failing criterion, with its findings, unique issues, hours, and the sprint it clears in
-- every unique issue, named by its main WCAG criterion and title and the screens it
+- every unique issue, under its main WCAG criterion, with the screens it
   was found on ("3 screens: Login, Billing, Orders", "+ N more" past 3; web pages by
   their path), with places, repeats, hours and sprint. The F-IDs from the audit PDF
   are kept in `a11y-sprint-plan.json` (`plan.items[].id`) but not printed
@@ -644,9 +644,14 @@ blockers come first, then the issues of each fix type are planned together, the
 type with the most severe issue (then the most findings) first. Within a type, a
 component's issues sit side by side. Leftover room in a sprint is only filled with
 more of the same type of work, so a sprint covers one or two kinds of fix rather than a
-mix. Each sprint in the PDF is titled by its fix types and lists its issues
-under them, with the component to change: one a tester named, the code-scan files,
-or the web element. When none of those was recorded (most manual checklist
+mix. Each sprint in the PDF gets a short title from its fix types ("Contrast,
+layout and touch targets"). Its issues, and the PDF's per-issue table, are grouped
+under a heading per WCAG criterion ("4.1.2 Name, Role, Value"), so the criterion
+title is printed once. In a sprint, the criterion with the most severe issue comes
+first, then by number; the per-issue table goes by number. Each issue is named by
+the tester's comment when there is one, otherwise by the check or rule title ("App
+orientation lock"). Next to it is the component to change: one a tester named, the
+code-scan files, or the web element. When none of those was recorded (most manual checklist
 failures), it shows the screen the issue was found on, by the screen's own source
 file from the audit (in grey, "screen: LiveChat"): where to start, though the fix
 may belong in a shared component. Sprints are packed with the middle of
