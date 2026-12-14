@@ -638,9 +638,14 @@ client PDF, `a11y-sprint-plan-YYYY-MM-DD.pdf`, with:
 (another code line, element, or page), plus a short check for each *repeat*: another
 screen the same fix already covers, such as a shared component used on 30 screens,
 or the same selector on every page. A share for QA and retest (25%) goes on top.
-Severity sets the order of work, not the hours. Sprints are filled highest
-severity first, using the middle of each range. An issue bigger than a sprint
-runs on into the next one.
+Severity sets the order of work, not the hours. Sprints are **themed**: critical
+blockers come first, then the issues of each fix type are planned together, the
+type with the most severe issue (then the most findings) first. Within a type, a
+component's issues sit side by side. Leftover room in a sprint is only filled with
+more of the same type of work, so a sprint covers one or two kinds of fix rather than a
+mix. Each sprint in the PDF is titled by its fix types and lists its issues
+under them, with the component to change. Sprints are packed with the middle of
+each range, and an issue bigger than a sprint runs on into the next one.
 
 To adjust the estimates, create `a11y-audit/estimate-overrides.json` and run it
 again. Every key is optional:

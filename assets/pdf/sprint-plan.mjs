@@ -57,27 +57,39 @@ export function renderSprintPlan(data) {
   const fixLabel = (it) => plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType;
   const alsoFails = (it) => (it.wcag.length > 1 ? ` · also fails ${it.wcag.slice(1).join(', ')}` : '');
 
+  const typeLabel = (type) => plan.fixTypes.find((f) => f.type === type)?.label ?? type;
+  const themeTitle = (themes) => (themes.length > 3 ? `${themes.slice(0, 3).map(typeLabel).join(', ')} + ${themes.length - 3} more` : themes.map(typeLabel).join(', '));
+
+  // A sprint works through its themes in order: one table section per fix type, a component's issues together.
   const sprintCard = (sp) => {
     const load = Math.min(100, Math.round((sp.planned / sp.capacity) * 100));
-    const worst = sp.items.map((x) => items.get(x.id)).sort((a, b) => ['critical', 'high', 'medium', 'low'].indexOf(a.severity) - ['critical', 'high', 'medium', 'low'].indexOf(b.severity))[0];
-    const focus = { critical: 'Remove blockers', high: 'Fix high-impact barriers', medium: 'Fix remaining barriers', low: 'Polish and harden' }[worst?.severity] ?? 'Remediation';
+    const rows = sp.items.map((x) => ({ ...x, it: items.get(x.id) }));
+    const themes = sp.themes ?? [...new Set(rows.map((r) => r.it.fixType))];
+    const blockers = sp.blockers ?? rows.some((r) => r.it.severity === 'critical');
+    const section = (type) => {
+      const list = rows.filter((r) => r.it.fixType === type);
+      const hrs = list.reduce((n, r) => n + r.hours, 0);
+      return `<tbody>
+          <tr class="theme-row"><th colspan="4" scope="rowgroup">${esc(typeLabel(type))}<span class="theme-n">${plural(list.length, 'issue')} · ${h(hrs)}</span></th></tr>
+          ${list.map(({ it, hours: hh }) => {
+            const cont = it.sprints.length > 1 ? ` <span class="muted">(part ${it.sprints.indexOf(sp.n) + 1} of ${it.sprints.length})</span>` : '';
+            return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.on ?? it.where)}</span></td><td class="component">${it.component ? `<span class="mono">${esc(it.component)}</span>` : '<span class="muted">—</span>'}</td><td class="num">${h(hh)}</td></tr>`;
+          }).join('')}
+        </tbody>`;
+    };
     return `
     <section class="card sprint">
       <header>
         <div>
-          <p class="eyebrow mono">Sprint ${sp.n}${sp.start ? ` · ${esc(range(sp))}` : ''}</p>
-          <h3>${esc(focus)}</h3>
+          <p class="eyebrow mono">Sprint ${sp.n}${sp.start ? ` · ${esc(range(sp))}` : ''}${blockers ? ' · Blockers first' : ''}</p>
+          <h3>${esc(themeTitle(themes))}</h3>
         </div>
         <p class="load"><strong>${h(sp.planned)}</strong> of ${h(sp.capacity)}</p>
       </header>
       <span class="score-track light" aria-hidden="true"><span style="width:${load}%"></span></span>
       <table>
-        <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col">Fix type</th><th scope="col" class="num">Hours</th></tr></thead>
-        <tbody>${sp.items.map((x) => {
-          const it = items.get(x.id);
-          const cont = it.sprints.length > 1 ? ` <span class="muted">(part ${it.sprints.indexOf(sp.n) + 1} of ${it.sprints.length})</span>` : '';
-          return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.where)}</span></td><td>${esc(fixLabel(it))}</td><td class="num">${h(x.hours)}</td></tr>`;
-        }).join('')}</tbody>
+        <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col">Component</th><th scope="col" class="num">Hours</th></tr></thead>
+        ${themes.map(section).join('')}
       </table>
       <p class="fine">Clears ${plural(sp.findingsCleared, 'finding')}${sp.criteriaCleared.length ? ` · ${sp.criteriaCleared.length === 1 ? 'criterion' : 'criteria'} expected to stop failing: <strong>${sp.criteriaCleared.map(esc).join(', ')}</strong>` : ''}.</p>
     </section>`;
@@ -113,7 +125,7 @@ export function renderSprintPlan(data) {
         <li><strong>QA and retest:</strong> +${plan.qaPercent}% on top.</li>
         <li><strong>Work weeks:</strong> hours ÷ ${h(perWeek)}, one person's full week, to the nearest half week.</li>
       </ul>
-      <p class="fine">Severity sets the order of work, not the hours. Sprints are filled highest severity first; a smaller issue can fill room a larger one left. Sprint loads use the middle of each range.</p>
+      <p class="fine">Severity sets the order of work, not the hours. Critical blockers come first. After them, issues of the same fix type share sprints, starting with the type that has the most severe issue, and a component's issues sit together. Leftover room in a sprint is only filled with the same type of work. Sprint loads use the middle of each range.</p>
     </div>
     <div class="card">
       <h3>Hours by fix type</h3>
@@ -183,7 +195,9 @@ const EXTRA_CSS = `
 .score-track.light span { background: var(--teal); }
 .sprint td:first-child, .issues-plan td:first-child { width: 72px; }
 .crit-id { font-weight: 700; color: var(--ink); margin-right: 2px; }
-.sprint td:nth-child(3) { width: 1.6in; font-size: 8pt; color: var(--text-2); }
+.sprint td.component { width: 1.5in; font-size: 7.5pt; color: var(--text-2); overflow-wrap: anywhere; }
+.sprint .theme-row th { font: 700 8.5pt var(--body); text-transform: none; letter-spacing: 0; color: var(--teal-hover); background: var(--teal-soft); border-bottom: 1px solid var(--divider); padding: 5px 6px; }
+.theme-n { font: 400 7pt var(--mono-font); color: var(--text-3); margin-left: 8px; }
 .where { display: block; font: 400 6.5pt var(--mono-font); color: var(--text-3); margin-top: 2px; }
 .crit-plan th[scope="row"] { font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 8.5pt; color: var(--ink); background: none; border-bottom: 1px solid var(--divider); }
 .checks.plain li { padding-left: 0; }

@@ -16,6 +16,7 @@ import {
   loadEstimateOverrides,
   loadSprintSettings,
   teamCapacity,
+  themedOrder,
   packSprints,
   planItems,
   screenLabel,
@@ -138,11 +139,12 @@ describe("screen names", () => {
 });
 
 describe("packSprints", () => {
-  const item = (id: string, plan: number, severity: PlanItem["severity"] = "high"): PlanItem => ({
-    id, title: id, severity, fixType: "names", wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", screens: [], hours: [plan, plan], total: [plan, plan], plan, sprints: [],
+  const item = (id: string, plan: number, severity: PlanItem["severity"] = "high", fixType: PlanItem["fixType"] = "names", component?: string): PlanItem => ({
+    id, title: id, severity, fixType, wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", screens: [], on: "App-wide", hours: [plan, plan], total: [plan, plan], plan, sprints: [],
+    ...(component ? { component } : {}),
   });
 
-  it("fills sprints in order, lets smaller items use leftover room, and runs oversize items across sprints", () => {
+  it("fills a sprint's leftover room with smaller issues of the same theme, and runs oversize items across sprints", () => {
     const items = [item("A", 15), item("B", 10), item("C", 4), item("D", 50)];
     const sprints = packSprints(items, settings); // 20h each
     expect(sprints.map((s) => s.items.map((x) => x.id))).toEqual([["A", "C"], ["B"], ["D"], ["D"], ["D"]]);
@@ -150,6 +152,41 @@ describe("packSprints", () => {
     expect(sprints.map((s) => s.planned)).toEqual([19, 10, 20, 20, 10]);
     expect(sprints[0]).toMatchObject({ start: "2027-01-04", end: "2027-01-15", capacity: 20 });
     expect(sprints[1]!.start).toBe("2027-01-18");
+    expect(sprints[0]).toMatchObject({ themes: ["names"], blockers: false });
+  });
+
+  it("doesn't pull another theme's issue into the gap, so themes stay together", () => {
+    const items = [item("A", 15), item("B", 10), item("K", 4, "high", "keyboard")];
+    const sprints = packSprints(items, settings);
+    expect(sprints.map((s) => s.items.map((x) => x.id))).toEqual([["A"], ["B", "K"]]);
+    expect(sprints[1]!.themes).toEqual(["names", "keyboard"]);
+  });
+
+  it("doesn't let a non-blocker fill a gap in the blockers' sprint ahead of other blockers", () => {
+    const items = [item("C1", 15, "critical"), item("C2", 10, "critical"), item("M", 4, "medium")];
+    const sprints = packSprints(items, settings);
+    expect(sprints.map((s) => s.items.map((x) => x.id))).toEqual([["C1"], ["C2", "M"]]);
+    expect(sprints.map((s) => s.blockers)).toEqual([true, true]);
+  });
+});
+
+describe("themedOrder", () => {
+  const item = (id: string, severity: PlanItem["severity"], fixType: PlanItem["fixType"], component?: string, findings = 1): PlanItem => ({
+    id, title: id, severity, fixType, wcag: [], findings, places: 1, repeats: 0, where: "", screens: [], on: "App-wide", hours: [1, 1], total: [1, 1], plan: 1, sprints: [],
+    ...(component ? { component } : {}),
+  });
+
+  it("puts blockers first, then each fix type together (worst severity, then most findings), a component's issues side by side", () => {
+    const order = themedOrder([
+      item("crit-layout", "critical", "layout"),
+      item("high-names-modal", "high", "names", "StyledModal"),
+      item("high-kb", "high", "keyboard", undefined, 9),
+      item("crit-kb", "critical", "keyboard"),
+      item("med-names-checkbox", "medium", "names", "Checkbox"),
+      item("med-names-modal", "medium", "names", "StyledModal"),
+      item("low-contrast", "low", "contrast"),
+    ]).map((i) => i.id);
+    expect(order).toEqual(["crit-layout", "crit-kb", "high-kb", "high-names-modal", "med-names-modal", "med-names-checkbox", "low-contrast"]);
   });
 });
 
@@ -162,6 +199,13 @@ describe("buildSprintPlan", () => {
     for (const c of plan.criteria) expect(c.clearedIn).toBeGreaterThan(0);
     const cleared = plan.sprints.flatMap((s) => s.criteriaCleared).sort();
     expect(cleared).toEqual([...ids].sort());
+  });
+
+  it("lists issues in the order they're worked, sprint by sprint, each with its component", () => {
+    const sprintOf = plan.items.map((i) => i.sprints[0]!);
+    expect(sprintOf).toEqual([...sprintOf].sort((a, b) => a - b));
+    expect(plan.items.find((i) => i.title.startsWith("Touchable"))).toMatchObject({ component: "StyledModal", on: "4 screens: Login, Inbox, Profile + 1 more" });
+    expect(plan.items.find((i) => i.title === "Font scaling disabled")).toMatchObject({ component: "Inbox", on: "1 screen: Inbox" });
   });
 
   it("attributes each issue's hours to one criterion, so they add up to the total", () => {
@@ -202,6 +246,9 @@ describe("buildSprintPlan", () => {
     expect(html).toContain('<span class="crit-id mono">3.3.8</span> Password field blocks paste');
     expect(html).toContain("1 screen: Login");
     expect(html).toContain("4 screens: Login, Inbox, Profile + 1 more");
+    expect(html).toContain('<th colspan="4" scope="rowgroup">Accessible names &amp; text alternatives');
+    expect(html).toContain('<span class="mono">StyledModal</span>');
+    expect(html).toMatch(/Blockers first<\/p>\s*<h3>/);
     expect(html).toContain("January 4, 2027");
   });
 });

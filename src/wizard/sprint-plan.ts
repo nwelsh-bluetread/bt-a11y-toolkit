@@ -24,6 +24,7 @@ import { join } from "node:path";
 import type { SummaryData, SummaryFinding } from "../pdf/summary.js";
 import type { Severity } from "../types.js";
 import { WCAG } from "../wcag.js";
+import { componentName } from "./quick-wins.js";
 
 /** [low, high] hours. */
 export type Hours = [number, number];
@@ -198,6 +199,10 @@ export interface PlanItem {
   where: string;
   /** Every screen or page it was found on (URLs as their path), not counting app-wide. */
   screens: string[];
+  /** "1 screen: Dashboard", "8 screens: Login, … + 5 more", or "App-wide". */
+  on: string;
+  /** The component (or file, or web element) to change, when there's one to name: "StyledModal", "Checkbox + 1 more". */
+  component?: string;
   /** Before QA. */
   hours: Hours;
   /** Including QA / retest. */
@@ -218,7 +223,12 @@ export interface Sprint {
   capacity: number;
   /** Planned hours in this sprint (midpoints). */
   planned: number;
+  /** In the order they're worked: theme by theme, a component's issues together. */
   items: Array<{ id: string; hours: number }>;
+  /** Fix types worked on, in order: the sprint's theme. */
+  themes: FixType[];
+  /** Whether it has critical issues (blockers). */
+  blockers: boolean;
   /** Findings whose issue is finished in this sprint. */
   findingsCleared: number;
   /** Failing criteria with no work left after this sprint. */
@@ -315,6 +325,16 @@ export function screensText(screens: string[], noun: string, shown = 3): string 
   return `${screens.length} ${nouns}: ${names}`;
 }
 
+/** What to change: a tester's component, the code files by component name, or the one web element. */
+function componentOf(group: SummaryFinding[]): string | undefined {
+  const tester = group.find((f) => f.component)?.component;
+  if (tester) return tester;
+  const files = [...new Set(group.filter((f) => f.location).map((f) => componentName(f.location!.split(":")[0]!)))];
+  if (files.length) return files.length > 1 ? `${files[0]} + ${files.length - 1} more` : files[0];
+  const elements = [...new Set(group.map((f) => f.element).filter(Boolean))];
+  return elements.length === 1 && group.every((f) => f.element) ? elements[0] : undefined;
+}
+
 function whereText(group: SummaryFinding[], noun: string, screens: string[]): string {
   const files = [...new Set(group.filter((f) => f.location).map((f) => f.location!.split(":")[0]!.split("/").at(-1)!))];
   const component = group.find((f) => f.component)?.component;
@@ -358,6 +378,8 @@ export function planItems(data: Pick<SummaryData, "findings" | "pageNoun">, over
       repeats,
       where: whereText(group, data.pageNoun ?? "page", screens),
       screens,
+      on: screensText(screens, data.pageNoun ?? "page") || "App-wide",
+      ...(componentOf(group) ? { component: componentOf(group) } : {}),
       hours: hours.map((h) => round(h, 0.25)) as Hours,
       total,
       plan: round((total[0] + total[1]) / 2, 0.25),
@@ -379,6 +401,34 @@ const addDays = (date: string, days: number) => {
  * room (so a small item can fill a gap a bigger, more urgent one left); an item
  * bigger than a whole sprint starts in the next empty one and runs on.
  */
+/**
+ * The order work is done in: themed blocks. Blockers (critical) come first, then every
+ * other issue of a fix type together, so a sprint works on one kind of fix at a time.
+ * Themes run in order of their worst severity, then the most findings. Within a theme,
+ * issues in the same component sit together, the component with the worst issue first.
+ */
+export function themedOrder(items: PlanItem[]): PlanItem[] {
+  const block = (list: PlanItem[]): PlanItem[] => {
+    const themes = new Map<FixType, PlanItem[]>();
+    for (const it of list) themes.set(it.fixType, [...(themes.get(it.fixType) ?? []), it]);
+    const worst = (g: PlanItem[]) => Math.min(...g.map((it) => RANK[it.severity]));
+    const typeOrder = Object.keys(FIX_TYPES);
+    return [...themes.entries()]
+      .sort(([ta, a], [tb, b]) => worst(a) - worst(b) || b.reduce((n, it) => n + it.findings, 0) - a.reduce((n, it) => n + it.findings, 0) || typeOrder.indexOf(ta) - typeOrder.indexOf(tb))
+      .flatMap(([, group]) => {
+        // Items arrive severity-first; keep that order, but pull each component's issues together.
+        const components = [...new Set(group.map((it) => it.component ?? ""))];
+        return components.flatMap((c) => group.filter((it) => (it.component ?? "") === c));
+      });
+  };
+  return [...block(items.filter((it) => it.severity === "critical")), ...block(items.filter((it) => it.severity !== "critical"))];
+}
+
+/**
+ * Fill sprints in the given order. When the next issue doesn't fit, the rest of the
+ * sprint is filled with later issues of the same theme (blockers only with blockers),
+ * then the plan moves on. An issue bigger than a whole sprint starts in an empty one and runs on.
+ */
 export function packSprints(items: PlanItem[], settings: SprintSettings): Sprint[] {
   const capacity = teamCapacity(settings);
   const used: number[] = [];
@@ -389,33 +439,42 @@ export function packSprints(items: PlanItem[], settings: SprintSettings): Sprint
       sprintItems.push([]);
     }
   };
-  for (const item of items) {
-    item.sprints = [];
-    if (item.plan <= capacity) {
-      let i = 0;
-      for (; ; i++) {
-        ensure(i);
-        if (used[i]! + item.plan <= capacity + 1e-9) break;
+  const fits = (i: number, it: PlanItem) => used[i]! + it.plan <= capacity + 1e-9;
+  const place = (i: number, it: PlanItem, hours = it.plan) => {
+    used[i]! += hours;
+    sprintItems[i]!.push({ id: it.id, hours: round(hours, 0.25) });
+    it.sprints.push(i + 1);
+  };
+  const queue = [...items];
+  for (const it of queue) it.sprints = [];
+  let c = 0;
+  ensure(0);
+  while (queue.length) {
+    const item = queue.shift()!;
+    if (item.plan > capacity) {
+      if (used[c]! > 0) ensure(++c);
+      for (let left = item.plan; left > 1e-9; ) {
+        const h = Math.min(capacity, left);
+        place(c, item, h);
+        left -= h;
+        if (left > 1e-9) ensure(++c);
       }
-      used[i]! += item.plan;
-      sprintItems[i]!.push({ id: item.id, hours: item.plan });
-      item.sprints.push(i + 1);
       continue;
     }
-    let i = 0;
-    for (; ; i++) {
-      ensure(i);
-      if (used[i] === 0) break;
+    if (!fits(c, item)) {
+      const blocker = item.severity === "critical";
+      for (let j = 0; j < queue.length; j++) {
+        const next = queue[j]!;
+        if (next.fixType === item.fixType && (next.severity === "critical") === blocker && next.plan <= capacity && fits(c, next)) {
+          place(c, next);
+          queue.splice(j--, 1);
+        }
+      }
+      ensure(++c);
     }
-    for (let left = item.plan; left > 1e-9; i++) {
-      ensure(i);
-      const h = Math.min(capacity, left);
-      used[i]! += h;
-      sprintItems[i]!.push({ id: item.id, hours: round(h, 0.25) });
-      item.sprints.push(i + 1);
-      left -= h;
-    }
+    place(c, item);
   }
+  const byId = new Map(items.map((it) => [it.id, it]));
   const lastSprint = new Map(items.map((it) => [it.id, Math.max(...it.sprints)]));
   return used.map((planned, i) => {
     const n = i + 1;
@@ -428,6 +487,8 @@ export function packSprints(items: PlanItem[], settings: SprintSettings): Sprint
       capacity,
       planned: round(planned, 0.25),
       items: sprintItems[i]!,
+      themes: [...new Set(sprintItems[i]!.map((x) => byId.get(x.id)!.fixType))],
+      blockers: sprintItems[i]!.some((x) => byId.get(x.id)!.severity === "critical"),
       findingsCleared: done.reduce((s, it) => s + it.findings, 0),
       criteriaCleared: [],
     };
@@ -446,8 +507,11 @@ export function buildSprintPlan(
 ): SprintPlan {
   const qaPercent = overrides.qaPercent ?? DEFAULT_QA_PERCENT;
   const hoursPerWorkWeek = overrides.hoursPerWorkWeek ?? DEFAULT_HOURS_PER_WORK_WEEK;
-  const items = planItems(data, overrides, qaPercent);
+  const items = themedOrder(planItems(data, overrides, qaPercent));
   const sprints = packSprints(items, settings);
+  // List issues in the order they're worked: by sprint, then as packed.
+  const position = new Map(sprints.flatMap((sp) => sp.items.map((x) => x.id)).map((id, i) => [id, i] as const).reverse());
+  items.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
   const capacity = teamCapacity(settings);
 
   // Failing criteria: any criterion with a finding fails, plus any the coverage results mark failed.
@@ -598,7 +662,7 @@ export function sprintPlanConsole(plan: SprintPlan): string[] {
     `${plan.sprints.length} sprint${plan.sprints.length === 1 ? "" : "s"} of ${plan.settings.sprintWeeks} week${plan.settings.sprintWeeks === 1 ? "" : "s"} at ${h(plan.capacity)} each (${teamText(plan.settings.team)})`,
     ...plan.sprints.map(
       (s) =>
-        `  Sprint ${s.n}${s.start ? ` (${s.start} → ${s.end})` : ""}: ${s.items.length} issue${s.items.length === 1 ? "" : "s"}, ${h(s.planned)} of ${h(s.capacity)}${s.criteriaCleared.length ? ` · criteria cleared: ${s.criteriaCleared.join(", ")}` : ""}`,
+        `  Sprint ${s.n}${s.start ? ` (${s.start} → ${s.end})` : ""}${s.blockers ? " · blockers first" : ""}: ${s.themes.map((t) => FIX_TYPES[t].label).join(", ")} · ${s.items.length} issue${s.items.length === 1 ? "" : "s"}, ${h(s.planned)} of ${h(s.capacity)}${s.criteriaCleared.length ? ` · criteria cleared: ${s.criteriaCleared.join(", ")}` : ""}`,
     ),
   ];
 }
