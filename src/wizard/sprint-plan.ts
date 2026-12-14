@@ -148,17 +148,37 @@ export interface EstimateOverrides {
 
 export const OVERRIDES_FILE = "estimate-overrides.json";
 
+/** One person on the remediation team and the hours they can give it each sprint. */
+export interface TeamMember {
+  /** A name or role, as it should read in the client PDF: "Developer", "Sam (QA)". */
+  name: string;
+  hoursPerSprint: number;
+}
+
 /** The team the plan is packed for, as asked in the wizard. Saved so the next plan asks with the same defaults. */
 export interface SprintSettings {
   sprintWeeks: number;
-  people: number;
-  /** Hours each person spends on remediation per week. */
-  hoursPerWeek: number;
+  /** Everyone working on remediation; a sprint's capacity is the sum of their hours. */
+  team: TeamMember[];
   /** YYYY-MM-DD the first sprint starts, or "" to number sprints without dates. */
   startDate: string;
 }
 
-export const DEFAULT_SETTINGS: SprintSettings = { sprintWeeks: 2, people: 2, hoursPerWeek: 25, startDate: "" };
+export const DEFAULT_HOURS_PER_SPRINT = 40;
+export const DEFAULT_SETTINGS: SprintSettings = {
+  sprintWeeks: 2,
+  team: [
+    { name: "Person 1", hoursPerSprint: DEFAULT_HOURS_PER_SPRINT },
+    { name: "Person 2", hoursPerSprint: DEFAULT_HOURS_PER_SPRINT },
+  ],
+  startDate: "",
+};
+
+/** Hours the whole team can put into remediation in one sprint. */
+export const teamCapacity = (settings: SprintSettings) => settings.team.reduce((n, m) => n + m.hoursPerSprint, 0);
+
+/** "Alex 20h + Sam 80h". */
+export const teamText = (team: TeamMember[]) => team.map((m) => `${m.name} ${h(m.hoursPerSprint)}`).join(" + ");
 export const SETTINGS_FILE = "sprint-settings.json";
 
 /** One unique issue to fix. */
@@ -360,7 +380,7 @@ const addDays = (date: string, days: number) => {
  * bigger than a whole sprint starts in the next empty one and runs on.
  */
 export function packSprints(items: PlanItem[], settings: SprintSettings): Sprint[] {
-  const capacity = settings.people * settings.hoursPerWeek * settings.sprintWeeks;
+  const capacity = teamCapacity(settings);
   const used: number[] = [];
   const sprintItems: Array<Array<{ id: string; hours: number }>> = [];
   const ensure = (i: number) => {
@@ -428,7 +448,7 @@ export function buildSprintPlan(
   const hoursPerWorkWeek = overrides.hoursPerWorkWeek ?? DEFAULT_HOURS_PER_WORK_WEEK;
   const items = planItems(data, overrides, qaPercent);
   const sprints = packSprints(items, settings);
-  const capacity = settings.people * settings.hoursPerWeek * settings.sprintWeeks;
+  const capacity = teamCapacity(settings);
 
   // Failing criteria: any criterion with a finding fails, plus any the coverage results mark failed.
   const failing = [
@@ -546,7 +566,16 @@ export function loadSprintSettings(auditDir: string): SprintSettings {
   const path = join(auditDir, SETTINGS_FILE);
   if (!existsSync(path)) return { ...DEFAULT_SETTINGS };
   try {
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(readFileSync(path, "utf8")) as Partial<SprintSettings>) };
+    const saved = JSON.parse(readFileSync(path, "utf8")) as Partial<SprintSettings> & { people?: number; hoursPerWeek?: number };
+    const sprintWeeks = saved.sprintWeeks ?? DEFAULT_SETTINGS.sprintWeeks;
+    // Settings saved before per-person hours: N people at the same hours per week.
+    const team =
+      saved.team?.length
+        ? saved.team
+        : saved.people && saved.hoursPerWeek
+          ? Array.from({ length: saved.people }, (_, i) => ({ name: `Person ${i + 1}`, hoursPerSprint: saved.hoursPerWeek! * sprintWeeks }))
+          : DEFAULT_SETTINGS.team;
+    return { sprintWeeks, team, startDate: saved.startDate ?? "" };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -566,7 +595,7 @@ export function sprintPlanConsole(plan: SprintPlan): string[] {
   return [
     `${t.findings} findings → ${t.issues} unique issue${t.issues === 1 ? "" : "s"} (${t.places} place${t.places === 1 ? "" : "s"} to change, ${t.repeats} repeat${t.repeats === 1 ? "" : "s"} covered by shared fixes)`,
     `Estimate: ${h(t.plan)} planned (≈ ${weeksText(t.planWorkWeeks)} at ${h(plan.hoursPerWorkWeek)}/week) · range ${hoursText(t.hours)} (${weeksText(t.workWeeks[0], false)}–${weeksText(t.workWeeks[1])}) · includes ${plan.qaPercent}% QA/retest`,
-    `${plan.sprints.length} sprint${plan.sprints.length === 1 ? "" : "s"} of ${plan.settings.sprintWeeks} week${plan.settings.sprintWeeks === 1 ? "" : "s"} at ${h(plan.capacity)} each (${plan.settings.people} × ${h(plan.settings.hoursPerWeek)}/week)`,
+    `${plan.sprints.length} sprint${plan.sprints.length === 1 ? "" : "s"} of ${plan.settings.sprintWeeks} week${plan.settings.sprintWeeks === 1 ? "" : "s"} at ${h(plan.capacity)} each (${teamText(plan.settings.team)})`,
     ...plan.sprints.map(
       (s) =>
         `  Sprint ${s.n}${s.start ? ` (${s.start} → ${s.end})` : ""}: ${s.items.length} issue${s.items.length === 1 ? "" : "s"}, ${h(s.planned)} of ${h(s.capacity)}${s.criteriaCleared.length ? ` · criteria cleared: ${s.criteriaCleared.join(", ")}` : ""}`,

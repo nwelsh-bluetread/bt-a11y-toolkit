@@ -27,6 +27,9 @@ export function renderSprintPlan(data) {
   const headline = h(Math.round(t.plan));
   const headlineSize = headline.length <= 5 ? 34 : headline.length <= 7 ? 28 : 22;
   const s = plan.settings;
+  // Each person's hours per sprint (plans saved before that was asked: N people at the same weekly hours).
+  const team = s.team ?? Array.from({ length: s.people ?? 1 }, (_, i) => ({ name: `Person ${i + 1}`, hoursPerSprint: (s.hoursPerWeek ?? 0) * s.sprintWeeks }));
+  const people = team.length === 1 ? '1 person' : `${team.length} people`;
   const noun = data.pageNoun ?? 'page';
   const items = new Map(plan.items.map((it) => [it.id, it]));
   const appName = data.title;
@@ -35,7 +38,7 @@ export function renderSprintPlan(data) {
     ['Generated', fmtDate(data.generated)],
     ['Target', `WCAG 2.2 ${data.targetLevel}`],
     ['Scope', data.scope],
-    ['Team', `${plural(s.people, 'person')} × ${h(s.hoursPerWeek)}/week`.replace('persons', 'people')],
+    ['Team', `${people} · ${h(plan.capacity)} per sprint`],
     ['Sprints', `${plural(plan.sprints.length, 'sprint')} of ${plural(s.sprintWeeks, 'week')}`],
     ...(data.build ? [['Build audited', data.build]] : []),
     ['Prepared by', data.preparedBy],
@@ -155,7 +158,7 @@ export function renderSprintPlan(data) {
   </section>
 
   <h2>Sprint <em>roadmap</em></h2>
-  <p class="ref-intro">Each sprint has ${h(plan.capacity)} of capacity (${plural(s.people, 'person').replace('persons', 'people')} × ${h(s.hoursPerWeek)} a week × ${plural(s.sprintWeeks, 'week')}).${s.startDate ? '' : ' Dates are set once a start date is agreed.'}</p>
+  <p class="ref-intro">Each ${s.sprintWeeks}-week sprint has ${h(plan.capacity)} of capacity: ${esc(team.map((m) => `${m.name} ${h(m.hoursPerSprint)}`).join(' + '))}.${s.startDate ? '' : ' Dates are set once a start date is agreed.'}</p>
   ${plan.sprints.map(sprintCard).join('')}
 
   ${criteriaTable}

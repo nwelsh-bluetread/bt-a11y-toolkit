@@ -41,8 +41,10 @@ import {
   sprintPlanConsole,
   sprintPlanData,
   sprintPlanPdfName,
+  DEFAULT_HOURS_PER_SPRINT,
   type EstimateOverrides,
   type SprintSettings,
+  type TeamMember,
 } from "./sprint-plan.js";
 import type { Prompter } from "./prompts.js";
 import { SCANNERS, WEB_CHECKED, webScannersToRun, type ScannerId } from "./web-scanners.js";
@@ -320,17 +322,28 @@ async function sprintPlanFlow(deps: WizardDeps, session: AuditSession): Promise<
     return Number.isFinite(n) && n > 0 && (!whole || Number.isInteger(n)) ? true : `Enter a ${whole ? "whole " : ""}number above 0`;
   };
   const sprintWeeks = Number(await p.input("Sprint length (weeks):", { default: String(saved.sprintWeeks), required: true, validate: positive(true) }));
-  const people = Number(await p.input("People working on remediation (developers + QA):", { default: String(saved.people), required: true, validate: positive(true) }));
-  const hoursPerWeek = Number(
-    await p.input("Hours each person spends on remediation per week:", { default: String(saved.hoursPerWeek), required: true, validate: positive(false) }),
-  );
+  const people = Number(await p.input("People working on remediation (developers + QA):", { default: String(saved.team.length), required: true, validate: positive(true) }));
+  out(dim("For each person: a name or role (it's printed in the PDF) and the hours they can put into remediation per sprint."));
+  const team: TeamMember[] = [];
+  for (let i = 0; i < people; i++) {
+    const before = saved.team[i];
+    const name = (await p.input(`Person ${i + 1}: name or role:`, { default: before?.name ?? `Person ${i + 1}`, required: true })).trim();
+    const hoursPerSprint = Number(
+      await p.input(`${name}: hours per ${sprintWeeks}-week sprint on remediation:`, {
+        default: String(before?.hoursPerSprint ?? saved.team.at(-1)?.hoursPerSprint ?? DEFAULT_HOURS_PER_SPRINT),
+        required: true,
+        validate: positive(false),
+      }),
+    );
+    team.push({ name, hoursPerSprint });
+  }
   const startDate = (
     await p.input("First sprint starts (YYYY-MM-DD, Enter to leave dates out):", {
       default: saved.startDate,
       validate: (v) => (!v.trim() || (/^\d{4}-\d{2}-\d{2}$/.test(v.trim()) && !Number.isNaN(Date.parse(`${v.trim()}T00:00:00Z`))) ? true : "Use a date like 2027-01-04, or leave it empty"),
     })
   ).trim();
-  const settings: SprintSettings = { sprintWeeks, people, hoursPerWeek, startDate };
+  const settings: SprintSettings = { sprintWeeks, team, startDate };
   saveSprintSettings(dir, settings);
 
   const plan = buildSprintPlan(data, settings, overrides);

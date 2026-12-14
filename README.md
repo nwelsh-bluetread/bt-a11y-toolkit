@@ -616,8 +616,10 @@ snapshot was taken; otherwise the section says why it's left out.
 
 Once the report is built, run `npx bt-a11y` and choose **Plan remediation
 sprints**. It asks for the sprint length, how many people work on remediation,
-their hours per week on it, and an optional start date (remembered in
-`a11y-audit/sprint-settings.json`). It then writes `a11y-audit/a11y-sprint-plan.json` and a
+then for each person a name or role (printed in the PDF) and the hours *they* can
+put into remediation per sprint, so one person can give 20h and another 80h. A
+sprint's capacity is the sum. Last, it asks for an optional start date. Answers
+are remembered in `a11y-audit/sprint-settings.json`. It then writes `a11y-audit/a11y-sprint-plan.json` and a
 client PDF, `a11y-sprint-plan-YYYY-MM-DD.pdf`, with:
 
 - the estimated effort: the planned hours (the middle of the range) as the headline, in

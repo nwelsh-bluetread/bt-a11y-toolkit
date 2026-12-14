@@ -14,6 +14,8 @@ import {
   buildSprintPlan,
   FIX_TYPES,
   loadEstimateOverrides,
+  loadSprintSettings,
+  teamCapacity,
   packSprints,
   planItems,
   screenLabel,
@@ -68,7 +70,7 @@ const findings: Finding[] = [
   },
 ];
 const data = buildSummaryData(session, findingsToAssessment(findings, { platforms: ["ios", "android"], targetLevel: "AA" }), emptyChecklist());
-const settings: SprintSettings = { sprintWeeks: 2, people: 1, hoursPerWeek: 10, startDate: "2027-01-04" };
+const settings: SprintSettings = { sprintWeeks: 2, team: [{ name: "Developer", hoursPerSprint: 20 }], startDate: "2027-01-04" };
 
 describe("planItems", () => {
   const items = planItems(data, {}, 0);
@@ -204,6 +206,39 @@ describe("buildSprintPlan", () => {
   });
 });
 
+describe("team capacity", () => {
+  it("adds up each person's own hours per sprint", () => {
+    const team: SprintSettings = { sprintWeeks: 2, team: [{ name: "Alex", hoursPerSprint: 20 }, { name: "Sam", hoursPerSprint: 80 }], startDate: "" };
+    expect(teamCapacity(team)).toBe(100);
+    const plan = buildSprintPlan(data, team);
+    expect(plan.capacity).toBe(100);
+    for (const s of plan.sprints) expect(s.capacity).toBe(100);
+    const html = renderSprintPlan({ title: "Acme", generated: "2026-12-14T00:00:00Z", targetLevel: "AA", scope: "x", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan });
+    expect(html).toContain("Each 2-week sprint has 100h of capacity: Alex 20h + Sam 80h.");
+    expect(html).toContain("2 people · 100h per sprint");
+  });
+
+  it("fits more issues in a sprint when one person has more hours", () => {
+    const one = buildSprintPlan(data, { sprintWeeks: 2, team: [{ name: "A", hoursPerSprint: 10 }], startDate: "" });
+    const two = buildSprintPlan(data, { sprintWeeks: 2, team: [{ name: "A", hoursPerSprint: 10 }, { name: "B", hoursPerSprint: 80 }], startDate: "" });
+    expect(two.sprints.length).toBeLessThan(one.sprints.length);
+    expect(two.sprints).toHaveLength(1);
+  });
+
+  let dir: string;
+  beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "team-"))));
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("reads settings saved before per-person hours as N people at the same hours", () => {
+    writeFileSync(join(dir, "sprint-settings.json"), JSON.stringify({ sprintWeeks: 2, people: 3, hoursPerWeek: 10, startDate: "" }));
+    expect(loadSprintSettings(dir)).toEqual({
+      sprintWeeks: 2,
+      team: [1, 2, 3].map((i) => ({ name: `Person ${i}`, hoursPerSprint: 20 })),
+      startDate: "",
+    });
+  });
+});
+
 describe("estimate-overrides.json", () => {
   let dir: string;
   beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "sprint-"))));
@@ -231,8 +266,11 @@ describe("wizard: Plan remediation sprints", () => {
     const answers: Array<[RegExp, unknown]> = [
       [/What would you like to do/, (c: Choice<unknown>[]) => (expect(c.map((x) => x.value)).toContain("sprints"), "sprints")],
       [/Sprint length/, "1"],
-      [/People/, "3"],
-      [/Hours each person/, "20"],
+      [/People/, "2"],
+      [/Person 1: name or role/, "Junior dev"],
+      [/Junior dev: hours per 1-week sprint/, "20"],
+      [/Person 2: name or role/, "Senior dev"],
+      [/Senior dev: hours per 1-week sprint/, "80"],
       [/First sprint starts/, ""],
     ];
     const asked: string[] = [];
@@ -261,9 +299,17 @@ describe("wizard: Plan remediation sprints", () => {
     await runWizard(deps);
 
     const dir = join(cwd, "a11y-audit");
-    expect(JSON.parse(readFileSync(join(dir, "sprint-settings.json"), "utf8"))).toEqual({ sprintWeeks: 1, people: 3, hoursPerWeek: 20, startDate: "" });
+    expect(JSON.parse(readFileSync(join(dir, "sprint-settings.json"), "utf8"))).toEqual({
+      sprintWeeks: 1,
+      team: [
+        { name: "Junior dev", hoursPerSprint: 20 },
+        { name: "Senior dev", hoursPerSprint: 80 },
+      ],
+      startDate: "",
+    });
     const written = JSON.parse(readFileSync(join(dir, "a11y-sprint-plan.json"), "utf8")) as SprintPlanData;
-    expect(written.plan.capacity).toBe(60);
+    expect(written.plan.capacity).toBe(100);
+    expect(output.join("\n")).toContain("at 100h each (Junior dev 20h + Senior dev 80h)");
     expect(written.plan.totals.issues).toBe(2);
     expect(built[1]).toMatch(/a11y-sprint-plan-\d{4}-\d{2}-\d{2}\.pdf$/);
     expect(output.join("\n")).toMatch(/2 findings → 2 unique issues/);
