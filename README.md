@@ -626,7 +626,10 @@ client PDF, `a11y-sprint-plan-YYYY-MM-DD.pdf`, with:
 - a roadmap: the unique issues in each sprint, its load against capacity, and the
   WCAG criteria expected to stop failing by the end of it
 - every failing criterion, with its findings, unique issues, hours, and the sprint it clears in
-- every unique issue (same F-IDs as the audit PDF), with places, repeats, hours and sprint
+- every unique issue, named by its main WCAG criterion and title and the screens it
+  was found on ("3 screens: Login, Billing, Orders", "+ N more" past 3; web pages by
+  their path), with places, repeats, hours and sprint. The F-IDs from the audit PDF
+  are kept in `a11y-sprint-plan.json` (`plan.items[].id`) but not printed
 
 **Repeats are counted once.** Each unique issue (one F-ID) is estimated as a
 *first fix* for its fix type, plus a smaller cost for *each other place* to change

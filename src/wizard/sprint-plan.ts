@@ -174,8 +174,10 @@ export interface PlanItem {
   places: number;
   /** Other screens/pages it showed up on that the same fix covers. */
   repeats: number;
-  /** Where it is, for the PDF: "StyledModal.tsx", "3 pages". */
+  /** Where it is, for the PDF: "StyledModal.tsx · 3 screens: Login, Billing, Orders". */
   where: string;
+  /** Every screen or page it was found on (URLs as their path), not counting app-wide. */
+  screens: string[];
   /** Before QA. */
   hours: Hours;
   /** Including QA / retest. */
@@ -245,8 +247,7 @@ export function fixTypeOf(f: Pick<SummaryFinding, "rule" | "wcag">, overrides: E
  *   component    a tester's component logs are one place
  *   otherwise    each page or screen is a place
  */
-function placesAndRepeats(group: SummaryFinding[]): { places: number; repeats: number; seenOn: number } {
-  const seenOn = new Set(group.flatMap((f) => f.pages)).size;
+function placesAndRepeats(group: SummaryFinding[]): { places: number; repeats: number } {
   const files = new Map<string, { lines: number; pages: Set<string> }>();
   const elements = new Map<string, Set<string>>();
   const component = new Set<string>();
@@ -272,18 +273,37 @@ function placesAndRepeats(group: SummaryFinding[]): { places: number; repeats: n
   // One fix covers every screen that renders the file, element or component: each screen after the first is a repeat to check.
   const extra = (pages: Set<string>) => Math.max(0, pages.size - 1);
   const repeats = [...files.values()].reduce((n, e) => n + extra(e.pages), 0) + [...elements.values()].reduce((n, p) => n + extra(p), 0) + extra(component);
-  return { places, repeats, seenOn };
+  return { places, repeats };
 }
 
-function whereText(group: SummaryFinding[], noun: string, seenOn: number): string {
+/** A page as readers know it: a URL by its path ("/dashboard"), a screen by its name. */
+export function screenLabel(page: string): string {
+  try {
+    const u = new URL(page);
+    return u.pathname + u.search || "/";
+  } catch {
+    return page;
+  }
+}
+
+/** Screens named after the count, up to `shown` of them: "1 screen: Dashboard", "5 pages: /, /login, /billing + 2 more". */
+export function screensText(screens: string[], noun: string, shown = 3): string {
+  if (!screens.length) return "";
+  // "screen/page" → "screens/pages".
+  const nouns = screens.length === 1 ? noun : noun.split("/").map((n) => `${n}s`).join("/");
+  const names = screens.length > shown ? `${screens.slice(0, shown).join(", ")} + ${screens.length - shown} more` : screens.join(", ");
+  return `${screens.length} ${nouns}: ${names}`;
+}
+
+function whereText(group: SummaryFinding[], noun: string, screens: string[]): string {
   const files = [...new Set(group.filter((f) => f.location).map((f) => f.location!.split(":")[0]!.split("/").at(-1)!))];
   const component = group.find((f) => f.component)?.component;
   const lead = component ? `'${component}' component` : files.length ? (files.length > 2 ? `${files.slice(0, 2).join(", ")} + ${files.length - 2} more` : files.join(", ")) : "";
-  const on = seenOn > 0 ? `${seenOn} ${noun}${seenOn === 1 ? "" : "s"}` : "";
-  return [lead, on].filter(Boolean).join(" · ") || "App-wide";
+  const appWide = group.some((f) => f.pages.some((p) => p.startsWith("App-wide")));
+  return [lead, screensText(screens, noun) || (appWide ? "App-wide" : "")].filter(Boolean).join(" · ") || "App-wide";
 }
 
-/** One plan item per finding group (F-ID), highest severity first, then the most findings cleared per hour. */
+/** One plan item per finding group (F-ID, kept in the JSON; the PDF shows the criterion and title), highest severity first, then the most findings cleared per hour. */
 export function planItems(data: Pick<SummaryData, "findings" | "pageNoun">, overrides: EstimateOverrides = {}, qaPercent = DEFAULT_QA_PERCENT): PlanItem[] {
   const groups = new Map<string, SummaryFinding[]>();
   for (const f of data.findings) {
@@ -297,7 +317,8 @@ export function planItems(data: Pick<SummaryData, "findings" | "pageNoun">, over
     const wcag = [...new Set(group.flatMap((f) => f.wcag))];
     const fixType = fixTypeOf({ rule: lead.rule, wcag: lead.wcag.length ? lead.wcag : wcag }, overrides);
     const est = { ...FIX_TYPES[fixType], ...overrides.fixTypes?.[fixType] };
-    const { places, repeats, seenOn } = placesAndRepeats(group);
+    const { places, repeats } = placesAndRepeats(group);
+    const screens = [...new Set(group.flatMap((f) => f.pages).filter((p) => !p.startsWith("App-wide")).map(screenLabel))];
     const set = overrides.issues?.[id];
     const hours: Hours =
       set !== undefined
@@ -315,7 +336,8 @@ export function planItems(data: Pick<SummaryData, "findings" | "pageNoun">, over
       findings: group.length,
       places,
       repeats,
-      where: whereText(group, data.pageNoun ?? "page", seenOn),
+      where: whereText(group, data.pageNoun ?? "page", screens),
+      screens,
       hours: hours.map((h) => round(h, 0.25)) as Hours,
       total,
       plan: round((total[0] + total[1]) / 2, 0.25),
@@ -392,8 +414,8 @@ export function packSprints(items: PlanItem[], settings: SprintSettings): Sprint
   });
 }
 
-/** Hours as one person's work weeks, to the nearest half week. */
-export const workWeeks = (hours: number, perWeek = DEFAULT_HOURS_PER_WORK_WEEK) => Math.round((hours / perWeek) * 2) / 2;
+/** Hours as one person's work weeks, to the nearest half week (never 0 for real work). */
+export const workWeeks = (hours: number, perWeek = DEFAULT_HOURS_PER_WORK_WEEK) => (hours > 0 ? Math.max(0.5, Math.round((hours / perWeek) * 2) / 2) : 0);
 
 const byId = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 

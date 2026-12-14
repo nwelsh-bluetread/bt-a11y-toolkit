@@ -18,7 +18,7 @@ export function renderSprintPlan(data) {
   const t = plan.totals;
   // One person's 40-hour work weeks (plans saved before this was added are converted here).
   const perWeek = plan.hoursPerWorkWeek ?? 40;
-  const toWeeks = (n) => Math.round((n / perWeek) * 2) / 2;
+  const toWeeks = (n) => (n > 0 ? Math.max(0.5, Math.round((n / perWeek) * 2) / 2) : 0);
   const ww = t.workWeeks ?? t.hours.map(toWeeks);
   const planWw = t.planWorkWeeks ?? toWeeks(t.plan);
   const weeks = (n) => `${n.toLocaleString('en-US')} work week${n === 1 ? '' : 's'}`;
@@ -49,6 +49,11 @@ export function renderSprintPlan(data) {
     { n: plan.criteria.length, label: 'Failing WCAG criteria' },
   ];
 
+  // Issues are named by their main WCAG criterion and title; the F-IDs stay in the JSON.
+  const issueName = (it) => `${it.wcag[0] ? `<span class="crit-id mono">${esc(it.wcag[0])}</span> ` : ''}${esc(it.title)}`;
+  const fixLabel = (it) => plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType;
+  const alsoFails = (it) => (it.wcag.length > 1 ? ` · also fails ${it.wcag.slice(1).join(', ')}` : '');
+
   const sprintCard = (sp) => {
     const load = Math.min(100, Math.round((sp.planned / sp.capacity) * 100));
     const worst = sp.items.map((x) => items.get(x.id)).sort((a, b) => ['critical', 'high', 'medium', 'low'].indexOf(a.severity) - ['critical', 'high', 'medium', 'low'].indexOf(b.severity))[0];
@@ -68,7 +73,7 @@ export function renderSprintPlan(data) {
         <tbody>${sp.items.map((x) => {
           const it = items.get(x.id);
           const cont = it.sprints.length > 1 ? ` <span class="muted">(part ${it.sprints.indexOf(sp.n) + 1} of ${it.sprints.length})</span>` : '';
-          return `<tr><td>${badge(it.severity)}</td><td><span class="fid mono">${esc(it.id)}</span> ${esc(it.title)}${cont}<span class="where">${esc(it.where)}</span></td><td>${esc(plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType)}</td><td class="num">${h(x.hours)}</td></tr>`;
+          return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.where)}</span></td><td>${esc(fixLabel(it))}</td><td class="num">${h(x.hours)}</td></tr>`;
         }).join('')}</tbody>
       </table>
       <p class="fine">Clears ${plural(sp.findingsCleared, 'finding')}${sp.criteriaCleared.length ? ` · ${sp.criteriaCleared.length === 1 ? 'criterion' : 'criteria'} expected to stop failing: <strong>${sp.criteriaCleared.map(esc).join(', ')}</strong>` : ''}.</p>
@@ -85,11 +90,11 @@ export function renderSprintPlan(data) {
 
   const issueTable = `
   <h2>Effort by <em>unique</em> issue</h2>
-  <p class="ref-intro">One row per unique issue (the IDs match the audit PDF). <strong>Places</strong> are the code locations, elements or ${noun}s to change; <strong>repeats</strong> are other ${noun}s where the same fix already applies and only needs checking.</p>
+  <p class="ref-intro">One row per unique issue, named by the WCAG criterion it fails. <strong>Places</strong> are the code locations, elements or ${noun}s to change; <strong>repeats</strong> are other ${noun}s where the same fix already applies and only needs checking.</p>
   <table class="issues-plan">
-    <thead><tr><th scope="col">ID</th><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col" class="num">Places</th><th scope="col" class="num">Repeats</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Sprint</th></tr></thead>
-    <tbody>${plan.items.map((it) => `<tr><td class="mono">${esc(it.id)}</td><td>${badge(it.severity)}</td><td>${esc(it.title)}<span class="where">${esc(plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType)} · WCAG ${esc(it.wcag.join(', ') || '—')}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`).join('')}
-    <tr class="total"><td colspan="3">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))}</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
+    <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col" class="num">Places</th><th scope="col" class="num">Repeats</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Sprint</th></tr></thead>
+    <tbody>${plan.items.map((it) => `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}<span class="where">${esc(it.where)}</span><span class="where">${esc(fixLabel(it))}${esc(alsoFails(it))}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`).join('')}
+    <tr class="total"><td colspan="2">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))}</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
   </table>`;
 
   const method = `
@@ -173,10 +178,10 @@ const EXTRA_CSS = `
 .load strong { color: var(--ink); font-size: 10pt; }
 .score-track.light { background: var(--page); border: 1px solid var(--divider); margin-bottom: 10px; }
 .score-track.light span { background: var(--teal); }
-.sprint td:first-child, .issues-plan td:nth-child(2) { width: 72px; }
+.sprint td:first-child, .issues-plan td:first-child { width: 72px; }
+.crit-id { font-weight: 700; color: var(--ink); margin-right: 2px; }
 .sprint td:nth-child(3) { width: 1.6in; font-size: 8pt; color: var(--text-2); }
 .where { display: block; font: 400 6.5pt var(--mono-font); color: var(--text-3); margin-top: 2px; }
-.issues-plan td:first-child { white-space: nowrap; font-size: 7pt; }
 .crit-plan th[scope="row"] { font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 8.5pt; color: var(--ink); background: none; border-bottom: 1px solid var(--divider); }
 .checks.plain li { padding-left: 0; }
 .checks.plain li::before { content: none; }

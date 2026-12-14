@@ -16,6 +16,8 @@ import {
   loadEstimateOverrides,
   packSprints,
   planItems,
+  screenLabel,
+  screensText,
   VERIFY_EACH,
   workWeeks,
   type PlanItem,
@@ -100,7 +102,8 @@ describe("planItems", () => {
       element: "#nav .menu",
       description: "",
     }));
-    expect(planItems({ findings: web, pageNoun: "page" }, {}, 0)[0]).toMatchObject({ places: 1, repeats: 2, findings: 3, fixType: "names" });
+    const [item] = planItems({ findings: web.map((f) => ({ ...f, pages: [`https://acme.test${f.pages[0]}`] })), pageNoun: "page" }, {}, 0);
+    expect(item).toMatchObject({ places: 1, repeats: 2, findings: 3, fixType: "names", screens: ["/a", "/b", "/c"], where: "3 pages: /a, /b, /c" });
   });
 
   it("adds QA on top and applies hand-set hours by F-ID", () => {
@@ -109,9 +112,32 @@ describe("planItems", () => {
   });
 });
 
+describe("screen names", () => {
+  it("names up to 3 screens after the count, then + N more", () => {
+    expect(screensText(["Dashboard"], "screen")).toBe("1 screen: Dashboard");
+    expect(screensText(["Login", "Billing", "Orders"], "screen")).toBe("3 screens: Login, Billing, Orders");
+    expect(screensText(["/", "/login", "/billing", "/orders", "/help"], "page")).toBe("5 pages: /, /login, /billing + 2 more");
+    expect(screensText(["Login", "/help"], "screen/page")).toBe("2 screens/pages: Login, /help");
+    expect(screensText([], "screen")).toBe("");
+  });
+
+  it("shows a URL as its path", () => {
+    expect(screenLabel("https://acme.test/dashboard")).toBe("/dashboard");
+    expect(screenLabel("https://acme.test/")).toBe("/");
+    expect(screenLabel("https://acme.test/search?q=x")).toBe("/search?q=x");
+    expect(screenLabel("Login (iOS)")).toBe("Login (iOS)");
+  });
+
+  it("keeps the F-ID and screens in the plan JSON", () => {
+    const item = planItems(data, {}, 0).find((i) => i.title === "Password field blocks paste")!;
+    expect(item.id).toMatch(/^F-[0-9A-F]{6,}$/);
+    expect(item).toMatchObject({ screens: ["Login"], where: "1 screen: Login" });
+  });
+});
+
 describe("packSprints", () => {
   const item = (id: string, plan: number, severity: PlanItem["severity"] = "high"): PlanItem => ({
-    id, title: id, severity, fixType: "names", wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", hours: [plan, plan], total: [plan, plan], plan, sprints: [],
+    id, title: id, severity, fixType: "names", wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", screens: [], hours: [plan, plan], total: [plan, plan], plan, sprints: [],
   });
 
   it("fills sprints in order, lets smaller items use leftover room, and runs oversize items across sprints", () => {
@@ -147,6 +173,8 @@ describe("buildSprintPlan", () => {
     expect(workWeeks(1356)).toBe(34);
     expect(workWeeks(954)).toBe(24);
     expect(workWeeks(70)).toBe(2);
+    expect(workWeeks(6)).toBe(0.5);
+    expect(workWeeks(0)).toBe(0);
     expect(plan.hoursPerWorkWeek).toBe(40);
     expect(plan.totals.workWeeks).toEqual(plan.totals.hours.map((x) => workWeeks(x)));
     expect(buildSprintPlan(data, settings, { hoursPerWorkWeek: 32 }).totals.planWorkWeeks).toBe(workWeeks(plan.totals.plan, 32));
@@ -167,7 +195,11 @@ describe("buildSprintPlan", () => {
     const html = renderSprintPlan({ title: "Acme App", generated: "2026-12-11T00:00:00Z", targetLevel: "AA", scope: "4 screens", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan } satisfies SprintPlanData);
     expect(html).toContain("Sprint <em>roadmap</em>");
     expect(html).toContain("3.3.8 Accessible Authentication (Minimum)");
-    expect(html).toContain(plan.items[0]!.id);
+    // Issues are named by criterion and title; the F-IDs stay in the JSON only.
+    for (const it of plan.items) expect(html).not.toContain(it.id);
+    expect(html).toContain('<span class="crit-id mono">3.3.8</span> Password field blocks paste');
+    expect(html).toContain("1 screen: Login");
+    expect(html).toContain("4 screens: Login, Inbox, Profile + 1 more");
     expect(html).toContain("January 4, 2027");
   });
 });
