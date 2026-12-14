@@ -214,25 +214,30 @@ describe("buildSprintPlan", () => {
     expect(plan.totals).toMatchObject({ findings: 3, issues: 3, repeats: 3 });
   });
 
-  it("converts hours to 40-hour work weeks, to the nearest half week", () => {
-    expect(workWeeks(552)).toBe(14);
-    expect(workWeeks(1356)).toBe(34);
-    expect(workWeeks(954)).toBe(24);
-    expect(workWeeks(70)).toBe(2);
-    expect(workWeeks(6)).toBe(0.5);
-    expect(workWeeks(0)).toBe(0);
-    expect(plan.hoursPerWorkWeek).toBe(40);
-    expect(plan.totals.workWeeks).toEqual(plan.totals.hours.map((x) => workWeeks(x)));
-    expect(buildSprintPlan(data, settings, { hoursPerWorkWeek: 32 }).totals.planWorkWeeks).toBe(workWeeks(plan.totals.plan, 32));
+  it("converts hours to weeks of the team's time: everyone's hours per sprint, over the sprint length", () => {
+    expect(workWeeks(954, 50)).toBe(19);
+    expect(workWeeks(552, 40)).toBe(14);
+    expect(workWeeks(6, 50)).toBe(0.5);
+    expect(workWeeks(0, 50)).toBe(0);
+    // 40h + 10h a week, in 2-week sprints (80h + 20h per sprint): 50h a week.
+    const team = buildSprintPlan(data, { sprintWeeks: 2, team: [{ name: "A", hoursPerSprint: 80 }, { name: "B", hoursPerSprint: 20 }], startDate: "" });
+    expect(team.teamHoursPerWeek).toBe(50);
+    expect(team.totals.planTeamWeeks).toBe(workWeeks(team.totals.plan, 50));
+    expect(team.totals.teamWeeks).toEqual(team.totals.hours.map((x) => workWeeks(x, 50)));
+    // A bigger team takes fewer weeks.
+    const solo = buildSprintPlan(data, { sprintWeeks: 2, team: [{ name: "A", hoursPerSprint: 80 }], startDate: "" });
+    expect(solo.teamHoursPerWeek).toBe(40);
+    expect(solo.totals.planTeamWeeks).toBeGreaterThanOrEqual(team.totals.planTeamWeeks);
   });
 
   it("keeps a big estimate inside its tile: planned hours as the headline, shrunk when long, weeks beside it", () => {
     const big = structuredClone(plan);
-    Object.assign(big.totals, { hours: [552, 1356], plan: 954, workWeeks: [14, 34], planWorkWeeks: 24 });
+    big.teamHoursPerWeek = 50;
+    Object.assign(big.totals, { hours: [552, 1356], plan: 954, teamWeeks: [11, 27], planTeamWeeks: 19 });
     const html = renderSprintPlan({ title: "Acme", generated: "2026-12-11T00:00:00Z", targetLevel: "AA", scope: "x", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan: big });
     expect(html).toContain('<strong style="font-size:34pt">954h</strong>');
-    expect(html).toContain("≈ 24 work weeks");
-    expect(html).toContain("552h–1,356h</strong> (14–34 work weeks)");
+    expect(html).toContain("≈ 19 weeks <span>with this team at 50h/week</span>");
+    expect(html).toContain("552h–1,356h</strong> (11–27 weeks)");
     Object.assign(big.totals, { plan: 12345.6 });
     expect(renderSprintPlan({ title: "Acme", generated: "2026-12-11T00:00:00Z", targetLevel: "AA", scope: "x", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan: big })).toContain('font-size:28pt">12,346h<');
   });

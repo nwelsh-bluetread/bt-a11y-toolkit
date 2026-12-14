@@ -73,8 +73,6 @@ export const FIX_TYPES: Record<FixType, FixTypeEstimate> = {
 /** Checking a repeat (the same problem on another screen) once its shared fix is in. */
 export const VERIFY_EACH: Hours = [0.05, 0.15];
 export const DEFAULT_QA_PERCENT = 25;
-/** Hours converted to work weeks for one person: a 40-hour week. */
-export const DEFAULT_HOURS_PER_WORK_WEEK = 40;
 
 /** Rules whose fix differs from what their main criterion suggests. */
 const RULE_FIX_TYPE: Record<string, FixType> = {
@@ -137,8 +135,6 @@ const CRITERION_FIX_TYPE: Record<string, FixType> = {
 /** `a11y-audit/estimate-overrides.json`. */
 export interface EstimateOverrides {
   qaPercent?: number;
-  /** Hours in one person's work week, for the "work weeks" figures (default 40). */
-  hoursPerWorkWeek?: number;
   /** Change a fix type's hours: { "layout": { "first": [6, 12] } }. */
   fixTypes?: Partial<Record<FixType, Partial<Pick<FixTypeEstimate, "first" | "each">>>>;
   /** Put a rule under another fix type: { "rn-contrast": "layout" }. */
@@ -250,13 +246,13 @@ export interface CriterionPlan {
 export interface SprintPlan {
   settings: SprintSettings;
   qaPercent: number;
-  /** Hours in one person's work week, for converting hours to work weeks. */
-  hoursPerWorkWeek: number;
+  /** The team's hours per week on remediation (sprint capacity ÷ sprint length), for converting hours to weeks. */
+  teamHoursPerWeek: number;
   capacity: number;
   items: PlanItem[];
   sprints: Sprint[];
   criteria: CriterionPlan[];
-  totals: { findings: number; issues: number; places: number; repeats: number; hours: Hours; plan: number; weeks: number; workWeeks: Hours; planWorkWeeks: number };
+  totals: { findings: number; issues: number; places: number; repeats: number; hours: Hours; plan: number; weeks: number; teamWeeks: Hours; planTeamWeeks: number };
   /** Fix types used, with the hours behind them, for the method table. */
   fixTypes: Array<{ type: FixType; label: string; first: Hours; each: Hours; issues: number }>;
 }
@@ -495,8 +491,8 @@ export function packSprints(items: PlanItem[], settings: SprintSettings): Sprint
   });
 }
 
-/** Hours as one person's work weeks, to the nearest half week (never 0 for real work). */
-export const workWeeks = (hours: number, perWeek = DEFAULT_HOURS_PER_WORK_WEEK) => (hours > 0 ? Math.max(0.5, Math.round((hours / perWeek) * 2) / 2) : 0);
+/** Hours as weeks of the team's time, to the nearest half week (never 0 for real work). */
+export const workWeeks = (hours: number, perWeek: number) => (hours > 0 ? Math.max(0.5, Math.round((hours / perWeek) * 2) / 2) : 0);
 
 const byId = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
@@ -506,13 +502,13 @@ export function buildSprintPlan(
   overrides: EstimateOverrides = {},
 ): SprintPlan {
   const qaPercent = overrides.qaPercent ?? DEFAULT_QA_PERCENT;
-  const hoursPerWorkWeek = overrides.hoursPerWorkWeek ?? DEFAULT_HOURS_PER_WORK_WEEK;
   const items = themedOrder(planItems(data, overrides, qaPercent));
   const sprints = packSprints(items, settings);
   // List issues in the order they're worked: by sprint, then as packed.
   const position = new Map(sprints.flatMap((sp) => sp.items.map((x) => x.id)).map((id, i) => [id, i] as const).reverse());
   items.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
   const capacity = teamCapacity(settings);
+  const teamHoursPerWeek = capacity / settings.sprintWeeks;
 
   // Failing criteria: any criterion with a finding fails, plus any the coverage results mark failed.
   const failing = [
@@ -543,7 +539,7 @@ export function buildSprintPlan(
   return {
     settings,
     qaPercent,
-    hoursPerWorkWeek,
+    teamHoursPerWeek,
     capacity,
     items,
     sprints,
@@ -556,8 +552,8 @@ export function buildSprintPlan(
       hours: hoursTotal,
       plan: planTotal,
       weeks: sprints.length * settings.sprintWeeks,
-      workWeeks: hoursTotal.map((x) => workWeeks(x, hoursPerWorkWeek)) as Hours,
-      planWorkWeeks: workWeeks(planTotal, hoursPerWorkWeek),
+      teamWeeks: hoursTotal.map((x) => workWeeks(x, teamHoursPerWeek)) as Hours,
+      planTeamWeeks: workWeeks(planTotal, teamHoursPerWeek),
     },
     fixTypes: (Object.keys(FIX_TYPES) as FixType[])
       .filter((t) => used.includes(t))
@@ -615,7 +611,6 @@ export function loadEstimateOverrides(auditDir: string): EstimateOverrides {
   const o = (raw ?? {}) as EstimateOverrides;
   const problems: string[] = [];
   if (o.qaPercent !== undefined && !(typeof o.qaPercent === "number" && o.qaPercent >= 0)) problems.push("qaPercent must be a number ≥ 0");
-  if (o.hoursPerWorkWeek !== undefined && !(typeof o.hoursPerWorkWeek === "number" && o.hoursPerWorkWeek > 0)) problems.push("hoursPerWorkWeek must be a number above 0");
   for (const [type, est] of Object.entries(o.fixTypes ?? {})) {
     if (!FIX_TYPE_NAMES.includes(type)) problems.push(`fixTypes.${type}: not a fix type (${FIX_TYPE_NAMES.join(", ")})`);
     for (const key of ["first", "each"] as const) if (est?.[key] !== undefined && !isHours(est[key])) problems.push(`fixTypes.${type}.${key} must be [low, high] hours`);
@@ -650,7 +645,7 @@ export function saveSprintSettings(auditDir: string, settings: SprintSettings): 
 }
 
 const h = (n: number) => `${(Math.round(n * 100) / 100).toLocaleString("en-US")}h`;
-export const weeksText = (n: number, unit = true) => `${n}${unit ? ` work week${n === 1 ? "" : "s"}` : ""}`;
+export const weeksText = (n: number, unit = true) => `${n}${unit ? ` week${n === 1 ? "" : "s"}` : ""}`;
 export const hoursText = (r: Hours) => (r[0] === r[1] ? h(r[0]) : `${h(r[0])}–${h(r[1])}`);
 
 /** A few lines for the terminal. */
@@ -658,7 +653,7 @@ export function sprintPlanConsole(plan: SprintPlan): string[] {
   const t = plan.totals;
   return [
     `${t.findings} findings → ${t.issues} unique issue${t.issues === 1 ? "" : "s"} (${t.places} place${t.places === 1 ? "" : "s"} to change, ${t.repeats} repeat${t.repeats === 1 ? "" : "s"} covered by shared fixes)`,
-    `Estimate: ${h(t.plan)} planned (≈ ${weeksText(t.planWorkWeeks)} at ${h(plan.hoursPerWorkWeek)}/week) · range ${hoursText(t.hours)} (${weeksText(t.workWeeks[0], false)}–${weeksText(t.workWeeks[1])}) · includes ${plan.qaPercent}% QA/retest`,
+    `Estimate: ${h(t.plan)} planned (≈ ${weeksText(t.planTeamWeeks)} for this team at ${h(plan.teamHoursPerWeek)}/week) · range ${hoursText(t.hours)} (${weeksText(t.teamWeeks[0], false)}–${weeksText(t.teamWeeks[1])}) · includes ${plan.qaPercent}% QA/retest`,
     `${plan.sprints.length} sprint${plan.sprints.length === 1 ? "" : "s"} of ${plan.settings.sprintWeeks} week${plan.settings.sprintWeeks === 1 ? "" : "s"} at ${h(plan.capacity)} each (${teamText(plan.settings.team)})`,
     ...plan.sprints.map(
       (s) =>

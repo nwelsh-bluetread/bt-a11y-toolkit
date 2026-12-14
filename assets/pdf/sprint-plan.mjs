@@ -16,12 +16,12 @@ const sprintList = (ns) => (ns.length > 1 ? `${ns[0]}–${ns.at(-1)}` : String(n
 export function renderSprintPlan(data) {
   const { plan } = data;
   const t = plan.totals;
-  // One person's 40-hour work weeks (plans saved before this was added are converted here).
-  const perWeek = plan.hoursPerWorkWeek ?? 40;
+  // Weeks of the team's time: its hours per sprint ÷ sprint length (worked out here for plans saved without it).
+  const perWeek = plan.teamHoursPerWeek ?? plan.capacity / plan.settings.sprintWeeks;
   const toWeeks = (n) => (n > 0 ? Math.max(0.5, Math.round((n / perWeek) * 2) / 2) : 0);
-  const ww = t.workWeeks ?? t.hours.map(toWeeks);
-  const planWw = t.planWorkWeeks ?? toWeeks(t.plan);
-  const weeks = (n) => `${n.toLocaleString('en-US')} work week${n === 1 ? '' : 's'}`;
+  const ww = t.teamWeeks ?? t.hours.map(toWeeks);
+  const planWw = t.planTeamWeeks ?? toWeeks(t.plan);
+  const weeks = (n) => `${n.toLocaleString('en-US')} week${n === 1 ? '' : 's'}`;
   const weeksRange = (r) => (r[0] === r[1] ? weeks(r[0]) : `${r[0].toLocaleString('en-US')}–${weeks(r[1])}`);
   // The headline shrinks for long numbers rather than running out of its tile.
   const headline = h(Math.round(t.plan));
@@ -109,7 +109,7 @@ export function renderSprintPlan(data) {
   <table class="issues-plan">
     <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col" class="num">Places</th><th scope="col" class="num">Repeats</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Sprint</th></tr></thead>
     <tbody>${plan.items.map((it) => `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}<span class="where">${esc(it.where)}</span><span class="where">${esc(fixLabel(it))}${esc(alsoFails(it))}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`).join('')}
-    <tr class="total"><td colspan="2">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))}</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
+    <tr class="total"><td colspan="2">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))} for this team</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
   </table>`;
 
   const method = `
@@ -123,7 +123,7 @@ export function renderSprintPlan(data) {
         <li><strong>Each other place:</strong> applying it at another code location, element or ${esc(noun)}.</li>
         <li><strong>Each repeat:</strong> ${hours(data.verifyEach)} to check a ${esc(noun)} that a shared fix already covers.</li>
         <li><strong>QA and retest:</strong> +${plan.qaPercent}% on top.</li>
-        <li><strong>Work weeks:</strong> hours ÷ ${h(perWeek)}, one person's full week, to the nearest half week.</li>
+        <li><strong>Weeks:</strong> hours ÷ the team's ${h(perWeek)} a week (everyone's hours per sprint added up, ÷ ${plural(s.sprintWeeks, 'week')}), to the nearest half week.</li>
       </ul>
       <p class="fine">Severity sets the order of work, not the hours. Critical blockers come first. After them, issues of the same fix type share sprints, starting with the type that has the most severe issue, and a component's issues sit together. Leftover room in a sprint is only filled with the same type of work. Sprint loads use the middle of each range.</p>
     </div>
@@ -162,9 +162,9 @@ export function renderSprintPlan(data) {
     <div class="tile status-tile">
       <p class="eyebrow">Estimated effort</p>
       <p class="score-big"><strong style="font-size:${headlineSize}pt">${esc(headline)}</strong></p>
-      <p class="effort-weeks">≈ ${esc(weeks(planWw))} <span>at ${h(perWeek)}/week</span></p>
+      <p class="effort-weeks">≈ ${esc(weeks(planWw))} <span>with this team at ${h(perWeek)}/week</span></p>
       <p class="score-note">Range <strong>${esc(hours(t.hours))}</strong> (${esc(weeksRange(ww))}), including ${plan.qaPercent}% QA and retest.</p>
-      <p class="score-note">With this team: ${plural(plan.sprints.length, 'sprint')}, about ${plural(t.weeks, 'calendar week')}.</p>
+      <p class="score-note">Planned as ${plural(plan.sprints.length, 'sprint')} (${plural(t.weeks, 'calendar week')}), allowing for sprints that aren't completely full.</p>
     </div>
     ${tiles.map((x) => `<div class="tile"><p class="big">${x.n}</p><p>${esc(x.label)}</p></div>`).join('')}
   </section>

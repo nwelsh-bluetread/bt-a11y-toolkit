@@ -623,8 +623,9 @@ are remembered in `a11y-audit/sprint-settings.json`. It then writes `a11y-audit/
 client PDF, `a11y-sprint-plan-YYYY-MM-DD.pdf`, with:
 
 - the estimated effort: the planned hours (the middle of the range) as the headline, in
-  40-hour work weeks for one person, with the full low–high range below it (QA and
-  retest included), and the number of sprints for your team
+  weeks of your team's time (everyone's hours per sprint added up, ÷ the sprint
+  length; 40h + 10h a week is 50h a week), with the full low–high range below it (QA
+  and retest included), and the number of sprints
 - a roadmap: the unique issues in each sprint, its load against capacity, and the
   WCAG criteria expected to stop failing by the end of it
 - every failing criterion, with its findings, unique issues, hours, and the sprint it clears in
@@ -653,7 +654,6 @@ again. Every key is optional:
 ```json
 {
   "qaPercent": 30,
-  "hoursPerWorkWeek": 32,
   "fixTypes": { "layout": { "first": [6, 12], "each": [1, 2] } },
   "rules": { "rn-contrast": "layout" },
   "issues": { "F-3A9C1E": 16, "F-17D618": [4, 8] }
