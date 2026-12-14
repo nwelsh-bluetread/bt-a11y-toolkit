@@ -21,6 +21,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ScreenInfo } from "../code-scan/screens.js";
 import type { SummaryData, SummaryFinding } from "../pdf/summary.js";
 import type { Severity } from "../types.js";
 import { WCAG } from "../wcag.js";
@@ -199,6 +200,8 @@ export interface PlanItem {
   on: string;
   /** The component (or file, or web element) to change, when there's one to name: "StyledModal", "Checkbox + 1 more". */
   component?: string;
+  /** Set when `component` is only the screen it was found on (no component, file or element was recorded): where to start looking. */
+  componentFrom?: "screen";
   /** Before QA. */
   hours: Hours;
   /** Including QA / retest. */
@@ -321,14 +324,42 @@ export function screensText(screens: string[], noun: string, shown = 3): string 
   return `${screens.length} ${nouns}: ${names}`;
 }
 
-/** What to change: a tester's component, the code files by component name, or the one web element. */
-function componentOf(group: SummaryFinding[]): string | undefined {
+/** The audit's screens, so an issue with no component can name the screen's own file instead. */
+export type ScreenFiles = Array<Pick<ScreenInfo, "name" | "file">>;
+
+/** "LiveChat (iOS)" → "LiveChat": the platform tag the summary adds when only some platforms have the issue. */
+const withoutPlatform = (page: string) => page.replace(/ \((?:iOS|Android|Web)(?:, (?:iOS|Android|Web))*\)$/, "");
+
+/**
+ * What to change, from the most to the least exact:
+ *   component   a component the tester named
+ *   file        the code-scan findings' files, by component name
+ *   element     the one web element every finding points to
+ *   screen      otherwise, the screens it was found on: each screen's own source file
+ *               (LiveChat → src/screens/Other/LiveChat/index.js → "LiveChat"), a web page's path,
+ *               or the screen's name. Where to start looking, not necessarily the component to change.
+ */
+function componentOf(group: SummaryFinding[], screens: ScreenFiles): { name: string; from: "component" | "file" | "element" | "screen" } | undefined {
+  const more = (list: string[]) => (list.length > 1 ? `${list[0]} + ${list.length - 1} more` : list[0]!);
   const tester = group.find((f) => f.component)?.component;
-  if (tester) return tester;
+  if (tester) return { name: tester, from: "component" };
   const files = [...new Set(group.filter((f) => f.location).map((f) => componentName(f.location!.split(":")[0]!)))];
-  if (files.length) return files.length > 1 ? `${files[0]} + ${files.length - 1} more` : files[0];
-  const elements = [...new Set(group.map((f) => f.element).filter(Boolean))];
-  return elements.length === 1 && group.every((f) => f.element) ? elements[0] : undefined;
+  if (files.length) return { name: more(files), from: "file" };
+  const elements = [...new Set(group.map((f) => f.element).filter((e): e is string => Boolean(e)))];
+  if (elements.length === 1 && group.every((f) => f.element)) return { name: elements[0]!, from: "element" };
+  const onScreens = [
+    ...new Set(
+      group
+        .flatMap((f) => f.pages)
+        .filter((p) => !p.startsWith("App-wide"))
+        .map((p) => {
+          const name = withoutPlatform(p);
+          const file = screens.find((sc) => sc.name === name)?.file;
+          return file ? componentName(file) : screenLabel(name);
+        }),
+    ),
+  ];
+  return onScreens.length ? { name: more(onScreens), from: "screen" } : undefined;
 }
 
 function whereText(group: SummaryFinding[], noun: string, screens: string[]): string {
@@ -340,7 +371,12 @@ function whereText(group: SummaryFinding[], noun: string, screens: string[]): st
 }
 
 /** One plan item per finding group (F-ID, kept in the JSON; the PDF shows the criterion and title), highest severity first, then the most findings cleared per hour. */
-export function planItems(data: Pick<SummaryData, "findings" | "pageNoun">, overrides: EstimateOverrides = {}, qaPercent = DEFAULT_QA_PERCENT): PlanItem[] {
+export function planItems(
+  data: Pick<SummaryData, "findings" | "pageNoun">,
+  overrides: EstimateOverrides = {},
+  qaPercent = DEFAULT_QA_PERCENT,
+  screenFiles: ScreenFiles = [],
+): PlanItem[] {
   const groups = new Map<string, SummaryFinding[]>();
   for (const f of data.findings) {
     const id = f.id ?? f.group;
@@ -375,7 +411,10 @@ export function planItems(data: Pick<SummaryData, "findings" | "pageNoun">, over
       where: whereText(group, data.pageNoun ?? "page", screens),
       screens,
       on: screensText(screens, data.pageNoun ?? "page") || "App-wide",
-      ...(componentOf(group) ? { component: componentOf(group) } : {}),
+      ...(() => {
+        const c = componentOf(group, screenFiles);
+        return c ? { component: c.name, ...(c.from === "screen" ? { componentFrom: "screen" as const } : {}) } : {};
+      })(),
       hours: hours.map((h) => round(h, 0.25)) as Hours,
       total,
       plan: round((total[0] + total[1]) / 2, 0.25),
@@ -500,9 +539,10 @@ export function buildSprintPlan(
   data: Pick<SummaryData, "findings" | "pageNoun" | "criteriaResults">,
   settings: SprintSettings,
   overrides: EstimateOverrides = {},
+  screenFiles: ScreenFiles = [],
 ): SprintPlan {
   const qaPercent = overrides.qaPercent ?? DEFAULT_QA_PERCENT;
-  const items = themedOrder(planItems(data, overrides, qaPercent));
+  const items = themedOrder(planItems(data, overrides, qaPercent, screenFiles));
   const sprints = packSprints(items, settings);
   // List issues in the order they're worked: by sprint, then as packed.
   const position = new Map(sprints.flatMap((sp) => sp.items.map((x) => x.id)).map((id, i) => [id, i] as const).reverse());

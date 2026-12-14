@@ -645,7 +645,11 @@ type with the most severe issue (then the most findings) first. Within a type, a
 component's issues sit side by side. Leftover room in a sprint is only filled with
 more of the same type of work, so a sprint covers one or two kinds of fix rather than a
 mix. Each sprint in the PDF is titled by its fix types and lists its issues
-under them, with the component to change. Sprints are packed with the middle of
+under them, with the component to change: one a tester named, the code-scan files,
+or the web element. When none of those was recorded (most manual checklist
+failures), it shows the screen the issue was found on, by the screen's own source
+file from the audit (in grey, "screen: LiveChat"): where to start, though the fix
+may belong in a shared component. Sprints are packed with the middle of
 each range, and an issue bigger than a sprint runs on into the next one.
 
 To adjust the estimates, create `a11y-audit/estimate-overrides.json` and run it

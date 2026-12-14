@@ -346,7 +346,8 @@ async function sprintPlanFlow(deps: WizardDeps, session: AuditSession): Promise<
   const settings: SprintSettings = { sprintWeeks, team, startDate };
   saveSprintSettings(dir, settings);
 
-  const plan = buildSprintPlan(data, settings, overrides);
+  // Issues with no component or file are pointed at the screen they were found on, by its source file.
+  const plan = buildSprintPlan(data, settings, overrides, session.screens);
   out("");
   for (const line of sprintPlanConsole(plan)) out(line);
 

@@ -138,6 +138,47 @@ describe("screen names", () => {
   });
 });
 
+describe("component column", () => {
+  const manual = (title: string, pages: string[], extra: Partial<SummaryFinding> = {}): SummaryFinding => ({
+    id: `F-${title}`, title, group: title, rule: `manual:${title}`, severity: "high", reportedBy: "manual", wcag: ["4.1.2"], pages, description: title, ...extra,
+  });
+  const screenFiles = [
+    { name: "LiveChat", file: "src/screens/Other/LiveChat/index.js" },
+    { name: "PaymentHistory", file: "src/screens/Billing/PaymentHistory.tsx" },
+    { name: "Orders", file: "src/screens/Billing/OrderList.tsx" },
+  ];
+  const plan = (findings: SummaryFinding[]) => planItems({ findings, pageNoun: "screen" }, {}, 0, screenFiles);
+
+  it("falls back to the screen's own source file when the tester recorded no component", () => {
+    expect(plan([manual("Livechat doesn't declare button", ["LiveChat (iOS)"])])[0]).toMatchObject({ component: "LiveChat", componentFrom: "screen" });
+    expect(plan([manual("Entire card not focusable", ["PaymentHistory", "Orders"])])[0]).toMatchObject({ component: "PaymentHistory + 1 more", componentFrom: "screen" });
+  });
+
+  it("uses the screen name, or a page's path, when the audit has no file for it", () => {
+    expect(plan([manual("x", ["Settings"])])[0]).toMatchObject({ component: "Settings", componentFrom: "screen" });
+    expect(plan([manual("y", ["https://acme.test/billing"])])[0]).toMatchObject({ component: "/billing", componentFrom: "screen" });
+  });
+
+  it("prefers what was recorded: a named component, a code file, or the web element", () => {
+    expect(plan([manual("a", ["LiveChat"], { component: "ChatButton" })])[0]).toMatchObject({ component: "ChatButton" });
+    expect(plan([manual("a", ["LiveChat"], { component: "ChatButton" })])[0]!.componentFrom).toBeUndefined();
+    expect(plan([manual("b", ["LiveChat"], { location: "src/components/ChatFab.tsx:4", codeLines: 1 })])[0]).toMatchObject({ component: "ChatFab" });
+    expect(plan([manual("c", ["App-wide"])])[0]!.component).toBeUndefined();
+  });
+
+  it("prints screen fallbacks in grey, marked as the screen", () => {
+    const base = buildSprintPlan(data, settings);
+    const items = plan([manual("Livechat doesn't declare button", ["LiveChat"]), manual("Entire card not focusable", ["PaymentHistory", "Orders"])]);
+    const p = { ...base, items, sprints: [{ ...base.sprints[0]!, items: items.map((i) => ({ id: i.id, hours: 1 })), themes: ["semantics" as const] }] };
+    for (const i of items) i.sprints = [1];
+    const html = renderSprintPlan({ title: "Acme", generated: "2026-12-14T00:00:00Z", targetLevel: "AA", scope: "x", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan: p });
+    expect(html).toContain('<span class="muted">screen: <span class="mono">LiveChat</span></span>');
+    expect(html).toContain('<span class="muted">screens: <span class="mono">PaymentHistory + 1 more</span></span>');
+    expect(html).toContain("In grey (“screen: LiveChat”)");
+    expect(renderSprintPlan({ title: "Acme", generated: "2026-12-14T00:00:00Z", targetLevel: "AA", scope: "x", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan: { ...base, items: base.items.map(({ componentFrom: _, ...i }) => i) } })).not.toContain("In grey");
+  });
+});
+
 describe("packSprints", () => {
   const item = (id: string, plan: number, severity: PlanItem["severity"] = "high", fixType: PlanItem["fixType"] = "names", component?: string): PlanItem => ({
     id, title: id, severity, fixType, wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", screens: [], on: "App-wide", hours: [plan, plan], total: [plan, plan], plan, sprints: [],

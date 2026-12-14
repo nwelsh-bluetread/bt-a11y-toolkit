@@ -57,6 +57,12 @@ export function renderSprintPlan(data) {
   const fixLabel = (it) => plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType;
   const alsoFails = (it) => (it.wcag.length > 1 ? ` · also fails ${it.wcag.slice(1).join(', ')}` : '');
 
+  // A component the issue was traced to, or (in grey) the screen to start from when nothing more exact was recorded.
+  const componentCell = (it) =>
+    !it.component ? '<span class="muted">—</span>'
+      : it.componentFrom === 'screen' ? `<span class="muted">${esc(it.component.includes(' + ') ? noun.split('/').map((n) => `${n}s`).join('/') : noun)}: <span class="mono">${esc(it.component)}</span></span>`
+      : `<span class="mono">${esc(it.component)}</span>`;
+  const screenExample = plan.items.find((it) => it.componentFrom === 'screen' && !it.component.includes(' + '))?.component;
   const typeLabel = (type) => plan.fixTypes.find((f) => f.type === type)?.label ?? type;
   const themeTitle = (themes) => (themes.length > 3 ? `${themes.slice(0, 3).map(typeLabel).join(', ')} + ${themes.length - 3} more` : themes.map(typeLabel).join(', '));
 
@@ -73,7 +79,7 @@ export function renderSprintPlan(data) {
           <tr class="theme-row"><th colspan="4" scope="rowgroup">${esc(typeLabel(type))}<span class="theme-n">${plural(list.length, 'issue')} · ${h(hrs)}</span></th></tr>
           ${list.map(({ it, hours: hh }) => {
             const cont = it.sprints.length > 1 ? ` <span class="muted">(part ${it.sprints.indexOf(sp.n) + 1} of ${it.sprints.length})</span>` : '';
-            return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.on ?? it.where)}</span></td><td class="component">${it.component ? `<span class="mono">${esc(it.component)}</span>` : '<span class="muted">—</span>'}</td><td class="num">${h(hh)}</td></tr>`;
+            return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.on ?? it.where)}</span></td><td class="component">${componentCell(it)}</td><td class="num">${h(hh)}</td></tr>`;
           }).join('')}
         </tbody>`;
     };
@@ -122,6 +128,7 @@ export function renderSprintPlan(data) {
         <li><strong>First fix:</strong> working out the fix and making it once, by fix type (table).</li>
         <li><strong>Each other place:</strong> applying it at another code location, element or ${esc(noun)}.</li>
         <li><strong>Each repeat:</strong> ${hours(data.verifyEach)} to check a ${esc(noun)} that a shared fix already covers.</li>
+        <li><strong>Component:</strong> the component, file or element to change.${screenExample ? ` In grey (“${esc(noun)}: ${esc(screenExample)}”) when none was recorded for the issue: the ${esc(noun)}’s own file, which is where to start; the fix may belong in a shared component it uses.` : ''}</li>
         <li><strong>QA and retest:</strong> +${plan.qaPercent}% on top.</li>
         <li><strong>Weeks:</strong> hours ÷ the team's ${h(perWeek)} a week (everyone's hours per sprint added up, ÷ ${plural(s.sprintWeeks, 'week')}), to the nearest half week.</li>
       </ul>
