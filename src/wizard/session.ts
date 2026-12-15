@@ -15,6 +15,7 @@ import type { ScreenInfo } from "../code-scan/screens.js";
 import { formatJson, formatMarkdown } from "../report.js";
 import type { Assessment, Finding, WcagLevel } from "../types.js";
 import { WCAG } from "../wcag.js";
+import { applyFindingEdits, failureWcag, formatBacklogMarkdown, loadFindingEdits, type EditedFindings } from "../issues.js";
 import { emptyChecklist, parseChecklist, type ParsedChecklist } from "./checklist-md.js";
 import { buildCoverage, conformance, formatConformanceMarkdown, formatCoverageMarkdown, type Coverage } from "./coverage.js";
 import { buildQuickWins, checksClearedByFile, formatQuickWinsMarkdown, type QuickWins } from "./quick-wins.js";
@@ -130,7 +131,34 @@ export function upsertRun(session: AuditSession, run: AutomatedRun): void {
 /** Pass the audit's screen names so headings testers edited still map to their screen. */
 export function loadChecklist(cwd: string, screenNames: string[] = []): ParsedChecklist {
   const path = checklistPath(cwd);
-  return existsSync(path) ? parseChecklist(readFileSync(path, "utf8"), screenNames) : emptyChecklist();
+  const parsed = existsSync(path) ? parseChecklist(readFileSync(path, "utf8"), screenNames) : emptyChecklist();
+  const dir = join(cwd, SESSION_DIR);
+  try {
+    parsed.edits = loadFindingEdits(dir);
+  } catch (err) {
+    parsed.warnings.push(err instanceof Error ? err.message : String(err));
+  }
+  const excluded = excludedScreenNames(dir);
+  if (excluded.length) {
+    const out = new Set(excluded);
+    parsed.excludedScreens = excluded;
+    parsed.rows = parsed.rows.filter((r) => !out.has(r.screen ?? ""));
+    parsed.screenMarks = parsed.screenMarks.filter((m) => !out.has(m.screen ?? ""));
+  }
+  return parsed;
+}
+
+/** Screens report-info.json lists under exclusions (each exclusion's "screens"), as checklist headings. */
+function excludedScreenNames(auditDir: string): string[] {
+  const path = join(auditDir, "report-info.json");
+  if (!existsSync(path)) return [];
+  try {
+    const info = JSON.parse(readFileSync(path, "utf8")) as { exclusions?: Array<{ screens?: unknown }> };
+    return [...new Set((info.exclusions ?? []).flatMap((x) => (Array.isArray(x?.screens) ? x.screens.filter((n): n is string => typeof n === "string" && n.trim() !== "").map((n) => n.trim()) : [])))];
+  } catch {
+    // reportInfoProblems reports a broken file when the PDF is built.
+    return [];
+  }
 }
 
 export interface BlockedScreen {
@@ -186,7 +214,7 @@ export function checklistFindings(parsed: ParsedChecklist): Finding[] {
     const where = row.screen ?? "App-wide";
     const issues = row.issues.length ? row.issues : [{ text: "" }];
     for (const issue of issues) {
-      const ids = issue.wcag?.length ? issue.wcag : item.wcag;
+      const ids = issue.wcag?.length ? issue.wcag : failureWcag(item.id, item.wcag, issue.text);
       findings.push({
         ruleId: `manual:${item.id}`,
         // Check titles say what should be true; a failure needs the failure wording.
@@ -224,9 +252,24 @@ export function checklistFindings(parsed: ParsedChecklist): Finding[] {
   return findings;
 }
 
-/** Every finding: automated runs plus the manual checklist. */
+/**
+ * Every finding: automated runs plus the manual checklist, without those on excluded
+ * screens, each pinned to its unique issue, with finding-edits.json applied.
+ */
 export function allFindings(session: AuditSession, parsed: ParsedChecklist = emptyChecklist()): Finding[] {
-  return [...session.automated.flatMap((r) => r.findings), ...checklistFindings(parsed)];
+  return editedFindings(session, parsed).findings;
+}
+
+/** allFindings, plus the issues moved to the backlog and any edits that couldn't be applied. */
+export function editedFindings(session: AuditSession, parsed: ParsedChecklist = emptyChecklist()): EditedFindings {
+  const raw = [...session.automated.flatMap((r) => r.findings), ...checklistFindings(parsed)];
+  const names = new Set(parsed.excludedScreens ?? []);
+  const urls = new Set(session.screens.filter((s) => names.has(s.name) && s.url).map((s) => s.url!));
+  const onExcluded = (f: Finding) => {
+    const e = f.evidence ?? {};
+    return (typeof e.page === "string" && (urls.has(e.page) || names.has(e.page))) || (typeof e.screen === "string" && names.has(e.screen));
+  };
+  return applyFindingEdits(names.size ? raw.filter((f) => !onExcluded(f)) : raw, parsed.edits);
 }
 
 /**
@@ -312,6 +355,9 @@ export function writeReports(
       "\n",
     "utf8",
   );
+  const { backlog } = editedFindings(session, checklist);
+  const backlogPath = join(dir, "backlog.md");
+  if (backlog.length || existsSync(backlogPath)) writeFileSync(backlogPath, formatBacklogMarkdown(backlog), "utf8");
   writeFileSync(json, formatJson({ ...assessment, coverage, blockedScreens: blocked, quickWins, sharedComponents: shared, platforms } as Assessment) + "\n", "utf8");
   return { session, review, assessment, coverage, checklist, blocked, quickWins, markdown, json };
 }

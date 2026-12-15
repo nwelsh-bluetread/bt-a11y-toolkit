@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "kind": "page",
+  "name": "https://allscreensaccessibility.com/",
+  "url": "https://allscreensaccessibility.com/",
+  "ranAt": "2026-12-14T20:27:50.155Z",
+  "steps": [
+    {
+      "step": 1,
+      "action": "tab through all controls",
+      "kind": "tab",
+      "url": "https://allscreensaccessibility.com/",
+      "tab": {
+        "stops": [
+          {
+            "role": "link",
+            "name": "https://allscreensaccessibility.com/",
+            "tag": "a",
+            "domIndex": 29,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": false
+          },
+          {
+            "role": "link",
+            "name": "See our internet use policy",
+            "tag": "a",
+            "domIndex": 41,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": false
+          },
+          {
+            "role": "link",
+            "name": "securityalerts@adapthealth.com",
+            "tag": "a",
+            "domIndex": 43,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": false
+          }
+        ],
+        "stopped": "left-page",
+        "unreached": []
+      }
+    }
+  ],
+  "hasMain": false,
+  "skipLink": {
+    "present": false
+  }
+}

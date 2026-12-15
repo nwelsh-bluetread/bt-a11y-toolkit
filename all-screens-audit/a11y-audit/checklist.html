@@ -1,0 +1,2561 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accessibility checklist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400;1,9..144,600&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+  /* AllScreens brand: values from assets/brand/tokens.css (keep in sync). Severity is never color alone: shape + word. */
+  :root {
+    color-scheme: light dark;
+    --page: #F4F7F6; --bg: #FFFFFF; --card: #FFFFFF; --track: #E6ECE9;
+    --ink: #141414; --text-2: #353B3E; --muted: #555E63;
+    --line: #D5DCDF; --border: #7F898E;
+    --accent: #00756A; --accent-hover: #005A52; --accent-soft: #E0F2EF; --on-accent: #FFFFFF;
+    --critical-fg: #9F1D16; --critical-bg: #FBE4E1;
+    --high-fg: #6E3B00; --high-bg: #F6E7CC;
+    --medium-fg: #574100; --medium-bg: #FFF4CC;
+    --low-fg: #2F3A35; --low-bg: #E6ECE9;
+    --pass-bg: var(--accent-soft); --pass-ink: var(--accent); --fail-bg: var(--critical-bg); --fail-ink: var(--critical-fg);
+    --solid: var(--critical-fg); --on-solid: #FFFFFF;
+    --primary: var(--accent); --primary-hover: var(--accent-hover); --on-primary: var(--on-accent);
+    --focus: var(--accent);
+    --shadow-accent: 6px 6px 0 var(--accent);
+    --backdrop: rgb(20 20 20 / .55);
+    --r-btn: 10px; --r-input: 8px; --r-card: 14px; --r-tag: 6px;
+    --serif: Fraunces, 'Iowan Old Style', Georgia, serif;
+    --sans: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  }
+  /* Dark: ink background, slightly lighter surfaces, page / on-dark text, aqua accents. Pairs checked for WCAG AA. */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #141414; --bg: #1C1F1F; --card: #232828; --track: #2E3434;
+      --ink: #F4F7F6; --text-2: #C9D1D4; --muted: #A9B3B7;
+      --line: #3A4242; --border: #8A9599;
+      --accent: #7FD6CB; --accent-hover: #A6E4DC; --accent-soft: #12302C; --on-accent: #141414;
+      --critical-fg: #FFB4AB; --critical-bg: #3A1A17;
+      --high-fg: #F5C88A; --high-bg: #3A2810;
+      --medium-fg: #EBD27A; --medium-bg: #322A0C;
+      --low-fg: #C9D1D4; --low-bg: #2B3130;
+      --on-solid: #141414;
+      --backdrop: rgb(0 0 0 / .7);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 16px/1.55 var(--sans); background: var(--page); color: var(--ink); }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; vertical-align: -3px; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  code { font: 0.84em var(--mono); background: var(--track); padding: 1px 5px; border-radius: 4px; }
+  a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+  a:hover { color: var(--accent-hover); }
+  .muted { color: var(--muted); }
+  [hidden] { display: none !important; }
+  .eyebrow, #sidebar h2 { font: 500 13px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+
+  .topbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 10px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .topbar h1 { font: 600 22px/1.1 var(--serif); letter-spacing: -0.02em; margin: 0; }
+  .topbar h1 .file { font: 400 13px var(--mono); color: var(--muted); letter-spacing: 0; }
+  .progress { flex: 1 1 260px; min-width: 200px; font-size: 14px; color: var(--text-2); }
+  .progress strong { color: var(--ink); }
+  .bar { height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; margin-top: 6px; display: flex; }
+  .bar span { display: block; height: 100%; }
+  .bar span + span { border-left: 2px solid var(--bg); }
+  .bar .b-pass { background: var(--accent); } .bar .b-fail { background: var(--critical-fg); } .bar .b-na { background: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 2px solid var(--ink); background: transparent; color: var(--ink); padding: 0 16px; border-radius: var(--r-btn); cursor: pointer; font-size: 15px; font-weight: 700; }
+  .btn:hover { background: var(--accent-soft); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+  .btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+  .btn kbd { color: var(--ink); }
+  .save-status { font: 500 12px var(--mono); letter-spacing: 0.04em; color: var(--muted); min-width: 10ch; }
+  .save-status.warn { color: var(--fail-ink); background: var(--fail-bg); border: 1px solid var(--fail-ink); border-radius: 999px; padding: 3px 10px; font-weight: 700; }
+
+  .layout { display: grid; grid-template-columns: 300px 1fr; height: calc(100% - 66px); }
+  #sidebar { border-right: 1px solid var(--line); background: var(--bg); overflow-y: auto; padding: 16px 14px; }
+  #sidebar .tools { display: grid; gap: 10px; margin-bottom: 8px; font-size: 15px; }
+  #sidebar .tools label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+  #sidebar input[type=search] { width: 100%; min-height: 44px; padding: 0 12px; border: 2px solid var(--border); border-radius: var(--r-input); background: var(--bg); }
+  #sidebar h2 { margin: 18px 0 4px 8px; }
+  #sidebar h2 .count { font-weight: 400; letter-spacing: 0.04em; color: var(--muted); }
+  #sidebar ul { list-style: none; margin: 0; padding: 0; }
+  #sidebar a { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-radius: var(--r-input); text-decoration: none; color: var(--ink); font-size: 15px; }
+  #sidebar a:hover { background: var(--accent-soft); }
+  #sidebar a[aria-current="page"] { background: var(--accent-soft); font-weight: 700; box-shadow: inset 4px 0 0 var(--accent); }
+  .badge { font: 700 12px var(--mono); letter-spacing: 0.02em; padding: 3px 10px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+  .badge.pass { color: var(--pass-ink); background: var(--pass-bg); border-color: var(--pass-ink); }
+  .badge.fail { color: var(--fail-ink); background: var(--fail-bg); border-color: var(--fail-ink); }
+  .badge.todo { color: var(--muted); background: var(--bg); border-color: var(--border); }
+  .badge.blocked { color: var(--ink); background: var(--bg); border: 1px dashed var(--ink); }
+
+  main { overflow-y: auto; padding: 26px 32px 80px; }
+  main:focus { outline: none; }
+  article { max-width: 980px; margin: 0 auto; }
+  .crumb { margin: 0; }
+  #screenTitle { margin: 6px 0 10px; font: 600 34px/1.05 var(--serif); letter-spacing: -0.03em; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  #screenTitle:focus { outline: none; }
+  #screenTitle .badge { font: 700 12px var(--mono); letter-spacing: 0.02em; }
+  .meta p { margin: 2px 0; font-size: 15px; color: var(--muted); }
+
+  .group { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); padding: 20px 22px; margin-top: 18px; }
+  .group-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+  .group h3 { margin: 0; font: 600 21px/1.2 var(--serif); letter-spacing: -0.02em; }
+  .bulk { font-size: 14px; display: flex; gap: 6px; align-items: center; }
+  .bulk button { font-size: 14px; padding: 0 12px; }
+  .setup { margin: 6px 0 0; font-size: 15px; padding: 8px 12px; background: var(--accent-soft); border-radius: var(--r-input); }
+  details summary { cursor: pointer; color: var(--accent); font-size: 14px; font-weight: 700; width: fit-content; min-height: 32px; display: list-item; padding-top: 4px; text-decoration: underline; text-underline-offset: 3px; }
+  details summary:hover { color: var(--accent-hover); }
+  details p { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
+  .setup-detail { margin-top: 8px; }
+  .snippets { margin-top: 8px; font-size: 15px; }
+  .snippets ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 10px; }
+  .snippet-row { display: flex; gap: 8px; align-items: center; margin-top: 2px; }
+  .snippet-row code { flex: 1; overflow-wrap: anywhere; background: var(--page); border: 1px solid var(--line); border-radius: var(--r-tag); padding: 6px 10px; }
+  .snippet-row .btn { padding: 0 14px; font-size: 14px; }
+
+  .checks { list-style: none; margin: 12px 0 0; padding: 0; }
+  .check { border-top: 1px solid var(--line); padding: 12px 0 12px 12px; border-left: 4px solid transparent; }
+  .check[data-mark="x"] { border-left-color: var(--accent); }
+  .check[data-mark="!"] { border-left-color: var(--critical-fg); background: linear-gradient(90deg, var(--fail-bg), transparent 65%); }
+  .check[data-mark="-"] { border-left: 4px dashed var(--muted); }
+  .check[data-mark="-"] .ctext { color: var(--muted); }
+  /* Not answered yet: dotted edge and a "To do" tag, so open checks stand out from answered ones. */
+  .check:not([data-mark="x"]):not([data-mark="!"]):not([data-mark="-"]) { border-left: 4px dotted var(--ink); }
+  .todo-tag { display: none; width: fit-content; margin-top: 4px; font: 700 11px var(--mono); letter-spacing: 0.04em; color: var(--ink); border: 1px dashed var(--ink); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .check:not([data-mark="x"]):not([data-mark="!"]):not([data-mark="-"]) .todo-tag { display: block; }
+  .check.jumped { animation: jumped 1.2s ease-out; }
+  @keyframes jumped { from { background: var(--accent-soft); } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .check.jumped { animation: none; } }
+  .check-main { display: grid; grid-template-columns: 5.6em 1fr auto; gap: 10px; align-items: start; }
+  .cid { font: 500 13px var(--mono); color: var(--accent); padding-top: 11px; }
+  .ctext { padding-top: 8px; }
+  .slug { font-size: 12px; color: var(--muted); }
+  .marks { display: flex; gap: 6px; }
+  .mark { min-height: 44px; border: 2px solid var(--border); background: var(--bg); border-radius: var(--r-input); padding: 0 12px; cursor: pointer; white-space: nowrap; font-size: 14px; font-weight: 700; }
+  .mark:hover { border-color: var(--ink); }
+  /* Pass is a tinted outlined chip, Fail is solid, N/A is dashed: each also shows its icon and word. */
+  .mark.m-pass[aria-pressed="true"] { background: var(--pass-bg); border-color: var(--pass-ink); color: var(--pass-ink); }
+  .mark.m-fail[aria-pressed="true"] { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
+  .mark.m-na[aria-pressed="true"] { background: var(--bg); border: 2px dashed var(--ink); color: var(--ink); }
+  .check-body { margin-left: calc(5.6em + 10px); }
+  .flags { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
+  .flag { padding: 2px 0; color: var(--muted); }
+  .flag.critical, .flag.high { color: var(--critical-fg); font-weight: 700; } .flag.medium { color: var(--medium-fg); font-weight: 700; }
+  /* Severity: shape (aria-hidden) + word, in the token fg/bg pairs. */
+  .sev-shape { display: inline-block; min-width: 1em; font-size: 0.9em; }
+  .sev-shape.sev-critical { color: var(--critical-fg); } .sev-shape.sev-high { color: var(--high-fg); }
+  .sev-shape.sev-medium { color: var(--medium-fg); } .sev-shape.sev-low { color: var(--low-fg); }
+  .sev-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; border-radius: var(--r-tag); padding: 3px 8px; white-space: nowrap; }
+  .sev-tag .sev-shape { color: inherit; }
+  .sev-tag.sev-critical { color: var(--critical-fg); background: var(--critical-bg); }
+  .sev-tag.sev-high { color: var(--high-fg); background: var(--high-bg); }
+  .sev-tag.sev-medium { color: var(--medium-fg); background: var(--medium-bg); }
+  .sev-tag.sev-low { color: var(--low-fg); background: var(--low-bg); }
+  .howto { margin-top: 4px; }
+
+  .issues { margin-top: 10px; display: grid; gap: 8px; }
+  .issue { display: flex; gap: 8px; align-items: center; }
+  .issue input, .issue select, textarea { min-height: 44px; border: 2px solid var(--border); border-radius: var(--r-input); padding: 0 12px; background: var(--bg); }
+  /* Own caret, so it sits inside the padding instead of against the border. */
+  .issue select {
+    appearance: none; -webkit-appearance: none; padding: 0 32px 0 12px; min-width: 7.5em; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+    background-position: calc(100% - 17px) 55%, calc(100% - 12px) 55%;
+    background-size: 5px 5px; background-repeat: no-repeat;
+  }
+  .issue .itext { flex: 1; min-width: 0; }
+  .issue .wcag { width: 6.5em; font-family: var(--mono); font-size: 14px; }
+  .issue .comp { width: 12em; font-family: var(--mono); font-size: 14px; }
+  .issue { flex-wrap: wrap; }
+  .idetails { flex-basis: 100%; margin: -2px 0 4px; }
+  .idetails summary { cursor: pointer; font-size: 14px; min-height: 32px; display: flex; align-items: center; gap: 6px; }
+  .idetails .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: 8px 12px; margin-top: 6px; }
+  .idetails label { display: grid; gap: 2px; font-size: 13px; font-weight: 700; }
+  .idetails input { font-weight: 400; width: 100%; }
+  .ccount { min-width: 5.5em; font: 700 12px var(--mono); color: var(--accent); white-space: nowrap; }
+  @media (max-width: 820px) { .issue { flex-wrap: wrap; } .issue .itext { flex-basis: 100%; } }
+  .remove, .modal-remove { min-width: 44px; min-height: 44px; border: none; background: none; cursor: pointer; color: var(--muted); padding: 0 10px; border-radius: var(--r-input); }
+  .remove:hover, .modal-remove:hover { background: var(--fail-bg); color: var(--fail-ink); }
+  .link { min-height: 44px; border: none; background: none; color: var(--accent); cursor: pointer; padding: 0; justify-self: start; font-size: 15px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  .link:hover { color: var(--accent-hover); }
+  textarea { width: 100%; min-height: 6em; resize: vertical; margin-top: 6px; padding: 10px 12px; }
+  .finish { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--bg); border: 2px solid var(--ink); box-shadow: var(--shadow-accent); }
+  .finish p { margin: 0; flex: 1 1 260px; }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 28px; }
+  .pager .switch { display: flex; gap: 8px; }
+  .pager a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 2px solid var(--accent); border-radius: var(--r-btn); background: var(--bg); color: var(--accent); font-weight: 700; }
+  .pager a:hover { background: var(--accent-soft); color: var(--accent-hover); }
+
+  .welcome { max-width: 640px; margin: 8vh auto; background: var(--card); border: 2px dashed var(--border); border-radius: 16px; padding: 32px; }
+  .welcome.drag { border-color: var(--accent); background: var(--accent-soft); }
+  .welcome h2 { margin-top: 0; font: 600 34px/1.05 var(--serif); letter-spacing: -0.03em; }
+  .welcome p { color: var(--text-2); }
+  .welcome .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+
+  dialog { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--bg); color: var(--ink); max-width: min(1100px, 94vw); max-height: 88vh; padding: 0; }
+  dialog::backdrop { background: var(--backdrop); }
+  .dlg-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .dlg-head h2 { margin: 0; font: 600 24px/1.2 var(--serif); letter-spacing: -0.02em; }
+  .dlg-body { padding: 14px 20px 20px; }
+  .dlg-body h3 { font: 600 19px var(--serif); letter-spacing: -0.02em; margin: 18px 0 6px; }
+  .dlg-body label { font-size: 15px; font-weight: 700; }
+  .dlg-body table { border-collapse: collapse; font-size: 14px; width: 100%; }
+  .dlg-body th { text-align: left; font: 500 12px var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); background: var(--page); padding: 6px 8px; border-bottom: 1px solid var(--ink); }
+  .dlg-body td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; }
+  kbd { font: 12px var(--mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--page); }
+  .dlg-body li { margin: 4px 0; }
+
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; height: auto; }
+    #sidebar { max-height: 40vh; border-right: none; border-bottom: 1px solid var(--line); }
+    main { padding: 16px; }
+    .group { padding: 16px; }
+    .check-main { grid-template-columns: 4.6em 1fr; }
+    .marks { grid-column: 1 / -1; }
+    .check-body { margin-left: 0; }
+  }
+  .tabs { display: flex; gap: 4px; margin-top: 16px; border-bottom: 2px solid var(--ink); }
+  .tab { display: flex; align-items: center; gap: 8px; min-height: 44px; border: 1px solid var(--border); border-bottom: none; background: var(--page); color: var(--muted); border-radius: var(--r-input) var(--r-input) 0 0; padding: 0 16px; cursor: pointer; font-size: 15px; font-weight: 700; margin-bottom: -2px; }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { background: var(--bg); color: var(--ink); border: 2px solid var(--ink); border-bottom: 2px solid var(--bg); box-shadow: inset 0 3px 0 var(--accent); }
+  .tab .badge { font-size: 11px; }
+  [role="tabpanel"]:focus { outline: none; }
+  [role="tabpanel"] > .meta { margin-top: 12px; }
+  .findit { margin-top: 14px; padding: 14px 18px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); }
+  .findit .eyebrow { margin: 0 0 6px; }
+  .findit dl { margin: 0; display: grid; gap: 4px; font-size: 15px; }
+  .findit dl > div { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; }
+  .findit dt { color: var(--muted); font: 500 12px var(--mono); text-transform: uppercase; letter-spacing: 0.06em; padding-top: 3px; }
+  .findit dd { margin: 0; }
+  .findit .hop { font-weight: 700; }
+  .findit .arrow { color: var(--muted); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .findit .page-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .findit .page-link a:first-child { overflow-wrap: anywhere; }
+  .findit .page-link .btn { text-decoration: none; color: var(--ink); padding: 0 14px; font-size: 14px; }
+  .blocked-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 15px; }
+  .blocked-box label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; }
+  #sidebar .add-page { width: 100%; margin-top: 14px; }
+  #addPageName { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; min-height: 46px; border: 2px solid var(--border); border-radius: var(--r-input); padding: 0 12px; background: var(--bg); color: inherit; font: inherit; }
+  .add-page-error { color: var(--fail-ink); font-weight: 700; min-height: 1.2em; margin: 6px 0; font-size: 15px; }
+  .added-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 15px; }
+  .captured-box { margin-top: 14px; padding: 16px 20px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r-card); font-size: 15px; }
+  .captured-box h3 { margin: 0; font: 600 19px/1.2 var(--serif); letter-spacing: -0.02em; }
+  .captured-box h3 .count { font: 700 12px var(--mono); color: var(--muted); margin-left: 6px; }
+  .captured-box p { margin: 4px 0 6px; }
+  .captured-list { list-style: none; margin: 0; padding: 0; display: grid; }
+  /* Each capture stacks the same way: what VoiceOver said, the suggestion, then the controls. */
+  .captured-list li { display: grid; justify-items: start; gap: 6px; padding: 10px 0; }
+  .captured-list li + li { border-top: 1px solid var(--line); }
+  .captured-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .captured-said { display: flex; flex-direction: column; gap: 2px; }
+  .captured-draft { font-size: 14px; color: var(--muted); }
+  .captured-check { display: flex; gap: 6px; align-items: center; }
+  .captured-target { max-width: 28em; min-height: 44px; border: 2px solid var(--border); border-radius: var(--r-input); padding: 0 10px; background: var(--bg); color: inherit; font: inherit; }
+  .audit-notes { margin-top: 14px; padding: 16px 20px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); font-size: 15px; }
+  .audit-notes h3 { margin: 0; font: 600 19px/1.2 var(--serif); letter-spacing: -0.02em; }
+  .audit-notes p { margin: 4px 0 6px; }
+  .audit-notes textarea { display: block; width: 100%; box-sizing: border-box; border: 2px solid var(--border); border-radius: var(--r-input); padding: 10px 12px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
+  .modals-box { margin-top: 14px; padding: 16px 20px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); font-size: 15px; }
+  .modals-box h3 { margin: 0; font: 600 19px/1.2 var(--serif); letter-spacing: -0.02em; }
+  .modals-box h3 .count { font: 700 12px var(--mono); color: var(--muted); margin-left: 6px; }
+  .modals-box p { margin: 4px 0 6px; }
+  .modal-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 2px; }
+  .modal-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .modal-list label { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; min-height: 44px; }
+  .modal-list .modal-name { font-weight: 700; }
+  .modal-list .modal-how { color: var(--muted); font-size: 14px; }
+  .modals-box .link { margin-top: 2px; }
+  .modal-add { display: flex; gap: 8px; margin-top: 6px; }
+  .modal-add[hidden] { display: none; }
+  .modal-add input { flex: 1; min-height: 44px; border: 2px solid var(--border); border-radius: var(--r-input); padding: 0 12px; background: var(--bg); color: inherit; font: inherit; }
+  .saved-list { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 8px; }
+  .saved-list li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-btn); padding: 10px 12px; }
+  .saved-text { flex: 1 1 320px; font-size: 15px; }
+  .saved-actions { display: flex; gap: 6px; }
+  .saved-fields { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; font-size: 15px; }
+  .saved-fields label { display: grid; gap: 4px; }
+  .saved-fields .grow { flex: 1 1 320px; }
+  .saved-fields input, .saved-fields select { min-height: 46px; border: 2px solid var(--border); border-radius: var(--r-input); padding: 0 12px; background: var(--bg); color: inherit; font: inherit; font-weight: 400; }
+  .fail-all { display: flex; gap: 8px; align-items: center; min-height: 44px; margin-top: 8px; font-size: 15px; }
+  .screen-notes textarea { display: block; width: 100%; box-sizing: border-box; border: 2px solid var(--border); border-radius: var(--r-input); padding: 10px 12px; background: var(--bg); color: inherit; font: inherit; font-size: 15px; resize: vertical; }
+  .blocked-box input[type=text] { flex: 1 1 280px; min-height: 44px; border: 2px solid var(--border); border-radius: var(--r-input); padding: 0 12px; background: var(--bg); }
+  .measured { margin: 6px 0 0; font-size: 14px; color: var(--accent); }
+  .unreviewed { margin: 6px 0 0; font-size: 14px; color: var(--fail-ink); background: var(--fail-bg); border: 1px solid var(--fail-ink); border-radius: var(--r-tag); padding: 4px 10px; width: fit-content; }
+  .notes { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; }
+  .notes li { color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1>Manual A11y Testing Helper <span class="file" id="docTitle"></span></h1>
+  <div class="progress" id="progress" hidden></div>
+  <div class="actions">
+    <button type="button" class="btn" id="openBtn">Open checklist.md…</button>
+    <button type="button" class="btn primary" id="enableWriteBtn" hidden>Allow saving to file</button>
+    <button type="button" class="btn" id="downloadBtn" hidden>Download .md</button>
+    <button type="button" class="btn" id="savedBtn" hidden>Saved issues</button>
+    <button type="button" class="btn" id="sharedBtn" hidden>Components</button>
+    <button type="button" class="btn" id="helpBtn">Help <kbd>?</kbd></button>
+    <span class="save-status" id="saveStatus" role="status" aria-live="polite"></span>
+  </div>
+  <input type="file" id="fileInput" accept=".md,text/markdown" hidden>
+</header>
+
+<div class="layout">
+  <nav id="sidebar" aria-label="Screens" hidden>
+    <div class="tools">
+      <input type="search" id="filter" placeholder="Filter screens" aria-label="Filter screens">
+      <label><input type="checkbox" id="hideDone"> Hide finished screens</label>
+    </div>
+    <div id="screenList"></div>
+    <button type="button" class="btn add-page" id="addPageBtn">+ Add screen</button>
+  </nav>
+  <main id="main" tabindex="-1">
+    <div class="welcome" id="welcome">
+      <h2>Open the audit checklist</h2>
+      <p>Pick <code>a11y-audit/checklist.md</code>, the file <code>npx bt-a11y</code> wrote.</p>
+      <p>In Chrome or Edge, every mark saves straight back to the file as you go. In other browsers, your work is kept in this browser until you click <strong>Download .md</strong> and replace the file.</p>
+      <div class="row"><button type="button" class="btn primary" id="welcomeOpenBtn">Open file…</button></div>
+      <div class="row" id="recent"></div>
+      <p class="muted">Or drop the .md file here.</p>
+    </div>
+  </main>
+</div>
+
+<dialog id="sharedDialog" aria-labelledby="sharedTitle">
+  <div class="dlg-head"><h2 id="sharedTitle">Components</h2><button type="button" class="btn" data-close>Close</button></div>
+  <div class="dlg-body">
+    <h3>Issues you've logged, by component</h3>
+    <p class="muted">Counts every failed check and Other finding with the <em>Component</em> field filled in.</p>
+    <div id="componentTally"></div>
+    <div id="sharedSection">
+      <h3>Shared components the scan flagged</h3>
+      <p><strong>These are used on several screens, so the scan flags them on every one.</strong> Log a problem with one of them once, with its name in the <em>Component</em> field. Only fail another screen for it if you actually see or hear it there.</p>
+      <div id="sharedTable"></div>
+    </div>
+  </div>
+</dialog>
+<datalist id="componentList"></datalist>
+
+<dialog id="savedDialog" aria-labelledby="savedTitle">
+  <div class="dlg-head"><h2 id="savedTitle">Saved issues</h2><button type="button" class="btn" data-close>Close</button></div>
+  <div class="dlg-body">
+    <p class="muted">Issues you'll log on several screens, e.g. a reused component. Save one once, then add it to any check from here, or type its component in an issue's <em>Component</em> field to fill in the description. Kept in this browser.</p>
+    <p id="savedTarget"></p>
+    <div id="savedList"></div>
+    <form id="savedForm" class="saved-form">
+      <h3>Save an issue</h3>
+      <div class="saved-fields">
+        <label>Component <input type="text" id="savedComp" list="componentList" placeholder="e.g. kendo-dateinput" autocomplete="off"></label>
+        <label class="grow">Description <input type="text" id="savedText" placeholder="What's wrong, e.g. Date parts are read as 'spin button' with no label" autocomplete="off"></label>
+        <label>Severity <select id="savedSev"></select></label>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+      <p class="add-page-error" id="savedError" role="alert"></p>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="addPageDialog" aria-labelledby="addPageTitle">
+  <form method="dialog" id="addPageForm">
+    <div class="dlg-head"><h2 id="addPageTitle">Add a screen</h2></div>
+    <div class="dlg-body">
+      <p id="addPageHint">For something the scan didn't list, like the nav bar. It gets the checks every scanned screen has, on <span id="addPagePlatforms"></span>.</p>
+      <label for="addPageName">Name</label>
+      <input type="text" id="addPageName" autocomplete="off" aria-describedby="addPageHint addPageError" required>
+      <p class="add-page-error" id="addPageError" role="alert"></p>
+      <div class="row" style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" value="add">Add</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="helpDialog" aria-labelledby="helpTitle">
+  <div class="dlg-head"><h2 id="helpTitle">How it works</h2><button type="button" class="btn" data-close>Close</button></div>
+  <div class="dlg-body">
+    <ul>
+      <li>Pick a screen on the left and work down its checks. If the audit covers more than one platform (for example iOS and Android), each screen has a tab per platform; the tab you pick stays selected as you move between screens. <strong>Setup</strong> says which device or browser settings to have ready.</li>
+      <li>Mark each check <strong>Pass</strong>, <strong>Fail</strong>, or <strong>N/A</strong>. Click the active button again to clear it.</li>
+      <li><strong>Saved issues</strong> (button at the top): save an issue you'll log on several screens, like a reused component and its description. Click in a check, open Saved issues, and click <strong>Add to check</strong>; or type the component in an issue's <em>Component</em> field and the description fills in. Saved issues are kept in this browser.</li>
+      <li><strong>Captured from VoiceOver</strong>: testing a website by hand with VoiceOver on? Run <code>npx bt-a11y sr capture --setup</code> once to get a keyboard shortcut that saves what VoiceOver just said under the page you're on. It shows up on that page (Chrome or Edge pick it up within a few seconds): pick the screen reader check it goes under and add it as an issue, or dismiss it. So you don't have to turn VoiceOver off to take notes.</li>
+      <li><strong>Notes for every page</strong> (under Modals) is one shared box: what you write there shows on every page and is saved under “Tester notes” at the end of checklist.md. <strong>Notes</strong> at the bottom of a page is for that page only.</li>
+      <li><strong>Modals on this screen</strong>: dialogs and popups that open from the screen. Open each one, run the screen's checks on it too, and tick it. Add any you find; unticked modals count as left on the screen.</li>
+      <li>Same problem on every screen (e.g. every page title is just the app name)? Fail the check on one, describe it, and tick <strong>Fails on every screen</strong> under the issue. Every other screen on that platform gets the same fail, and editing the issue updates them all. Blocked screens are left alone. Untick it to put the others back.</li>
+      <li>Quicker: mark only the fails and N/As, then click <strong>Pass the rest of this screen</strong> at the bottom once you've tested everything. Checks the scan already failed aren't passed; confirm those yourself.</li>
+      <li>On a fail, describe each problem and pick a severity (it's Low unless you change it). The first issue goes on the check's line; the rest go on indented lines below it.</li>
+      <li><strong>Scan found issues · not reviewed yet</strong>: the code scan already failed this check, and that finding is in the report. Test the screen anyway, then click <strong>Fail</strong> (adding anything else you found) to mark it reviewed, or change the mark if the scan is wrong.</li>
+      <li><strong>Shared components</strong> (button at the top) lists components used on many screens that the scan found problems in. Log each problem once instead of on every screen.</li>
+      <li><strong>⚑ High/Medium</strong>: what the code scan found in this screen's code. The severity is fixed for each scan rule (how much that kind of problem usually gets in the way), not judged for this screen; pick your own when you log an issue. <strong>⚑ Verify</strong>: the scan can't judge it, so check by hand. Full details are in <code>scan-details.md</code>.</li>
+      <li>Can't reach a screen (no test account, feature off, crashes)? Tick <strong>Blocked</strong> under its name and say why. Blocked screens are listed in the report and the PDF.</li>
+      <li>Missing a screen, like the nav bar? Click <strong>+ Add screen</strong> under the list. It's added on every platform with the checks every scanned screen has, listed under <em>Added by tester</em>, and kept when <code>npx bt-a11y</code> regenerates the checklist.</li>
+      <li>A screen <strong>passes</strong> when every check is Pass or N/A, and <strong>fails</strong> if any check fails or it has an Other issue.</li>
+      <li>Everything is written to <code>checklist.md</code> in the toolkit's format, so you can also edit the file by hand. When you're done, run <code>npx bt-a11y report</code>.</li>
+    </ul>
+    <h3>Keyboard</h3>
+    <ul>
+      <li><kbd>P</kbd> Pass and <kbd>N</kbd> N/A, then move to the next check</li>
+      <li><kbd>F</kbd> Fail and jump to the issue field. <kbd>Enter</kbd> goes to the next check, <kbd>Esc</kbd> back to the buttons</li>
+      <li><kbd>U</kbd> clear the mark</li>
+      <li><kbd>J</kbd> / <kbd>K</kbd> next / previous check</li>
+      <li><kbd>G</kbd> go to the next check that still needs an answer (marked <em>To do</em>)</li>
+      <li><kbd>]</kbd> / <kbd>[</kbd> next / previous screen</li>
+      <li><kbd>←</kbd> / <kbd>→</kbd> on the platform tabs switch platforms (when there's more than one)</li>
+    </ul>
+    <h3>Saving</h3>
+    <p>Chrome and Edge write to the .md file as you go. If the file changes on disk while it's open here (ex: you rerun <code>npx bt-a11y</code> or edit it in VS Code), saving stops and asks what to do. In other browsers, your work stays in this browser until you download it.</p>
+  </div>
+</dialog>
+
+<dialog id="conflictDialog" aria-labelledby="conflictTitle">
+  <div class="dlg-head"><h2 id="conflictTitle">The file changed on disk</h2></div>
+  <div class="dlg-body">
+    <p>Something else changed the file after it was opened here. Saving now would overwrite that change.</p>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn" id="conflictReload">Reload from disk (lose my changes here)</button>
+      <button type="button" class="btn primary" id="conflictOverwrite">Overwrite with my version</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+// <core>
+// Reads and writes a11y-audit/checklist.md as rendered by src/wizard/checklist-md.ts.
+// Untouched lines are written back byte for byte; only edited checks and the
+// "Other findings" list are re-serialized, in the format parseChecklist() reads.
+const PLATFORMS = { iOS: 'ios', Android: 'android', Website: 'web' };
+const PLATFORM_LABEL = { ios: 'iOS', android: 'Android', web: 'Web' };
+const CHECK_RE = /^- \[(.?)\] (\*\*([\d., ]+)\*\* (.+?) · `([a-z0-9-]+)`)(.*)$/;
+const REF_RE = /^- \*\*([\d., ]+)\*\* (.+?) — [_*]([^_*]+)[_*]\s*(.*)$/;
+const FLAG_RE = /^\s+⚑ /;
+const SUB_RE = /^\s{2,}- /;
+const UNREVIEWED_RE = /\s*—?\s*(scan found issues\s*·\s*)?not reviewed yet\s*/i;
+const UNREVIEWED_HINT = '— scan found issues · not reviewed yet';
+// Lines `bt-a11y target-size` filled in; editing one makes it the tester's own.
+const AUTO_RE = /\s*— measured on device(?: \(([^)]*)\))?\s*$/;
+const APP_WIDE = 'App-wide';
+const isAppWide = name => name === APP_WIDE || name === 'App-wide (check once)';
+const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+const SEV_RE = /\s*\((critical|high|medium|low)\)\s*$/i;
+// Same as classifyIssueText() in checklist-md.ts: "High - Header doesn't work" is an issue; "Note: …", "na - …", "Can't test …" are notes.
+const SEV_PREFIX_RE = /^(critical|high|medium|low)\s*(?::|\s[-–—]|[-–—]\s)\s*/i;
+const NOTE_PREFIX_RE = /^(?:note|n\/?a)\s*(?::|\s[-–—]|[-–—]\s)\s*/i;
+const CANT_TEST_RE = /\b(?:can[’']?t|cannot|couldn[’']?t|unable to)\s+test\b/i;
+const LOOSE_RE = /^\s{2,}[^-⚑>|<\s]/;
+// Same as BLOCKED_RE in checklist-md.ts: "QRREGISTER - BLOCKED" headings from before the Blocked line existed.
+const BLOCKED_RE = /\s*[-–—:]?\s*\bBLOCKED\b[\s:–—-]*(.*)$/i;
+const BLOCKED_LINE_RE = /^>\s*\*\*Blocked:?\*\*:?\s*(.*)$/i;
+const blockedLine = reason => `> **Blocked:**${reason.trim() ? ` ${reason.trim().replace(/\s+/g, ' ')}` : ''}`;
+// Free-form notes about the whole screen, as parseChecklist() in checklist-md.ts reads them: one "> **Note:**" line per line of text.
+const NOTE_LINE_RE = /^>\s*\*\*Note:?\*\*:?\s*(.*)$/i;
+// Same as ADDED_SCREEN_LINE in checklist-md.ts: a screen a tester added, kept when the CLI regenerates the file.
+const ADDED_LINE = '> **Added by tester:** not found by the scan, so it has the standard screen checks.';
+const ADDED_RE = /^>\s*\*\*Added by tester\b/i;
+const ADDED_SECTION = 'Added by tester';
+// Modals (dialogs, popups) to open and test on a screen, as parseChecklist() in checklist-md.ts reads them:
+// "> **Modal:** [ ] Event editor — New Event or double-click a cell"; [x] once tested.
+const MODAL_LINE_RE = /^>\s*\*\*Modal:?\*\*:?\s*(?:\[(.?)\]\s*)?(.*)$/i;
+const modalLines = modals => modals.filter(x => x.name.trim()).map(x => `> **Modal:** [${x.done ? 'x' : ' '}] ${x.name.replace(/\s+/g, ' ').trim()}`);
+// What VoiceOver said, saved by `bt-a11y sr capture` while testing by hand: "> **Captured:** “Sign in, button”".
+const CAPTURED_LINE_RE = /^>\s*\*\*Captured:?\*\*:?\s*(.*)$/i;
+const capturedLines = list => list.filter(t => t.trim()).map(t => `> **Captured:** ${t.trim()}`);
+// The "# Tester notes" section at the end of checklist.md (NOTES_HEADING / NOTES_INTRO in checklist-md.ts):
+// notes for the whole audit, shown and editable on every page.
+const NOTES_HEADING = '# Tester notes';
+const NOTES_INTRO = 'Notes for the whole audit. The checklist app shows them on every page.';
+const noteLines = note => note.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => `> **Note:** ${l}`);
+const CRITERIA_RE = /^\d+\.\d+\.\d+(\s*,\s*\d+\.\d+\.\d+)*$/;
+// Report fields for one issue, on lines below it ("    Role: Patient"). Same as DETAIL_LABEL / parseDetailLine() in checklist-md.ts.
+const DETAILS = [
+  ['step', 'Step', 'Workflow step, e.g. Book an appointment › 3. Choose a time'],
+  ['role', 'Role', 'User role, e.g. Patient'],
+  ['setup', 'Setup', 'Browser + assistive technology, e.g. Chrome 131 + NVDA 2024.4 on Windows 11'],
+  ['task', 'Task', 'The task it stops or slows, e.g. Choosing an appointment time'],
+  ['expected', 'Expected', 'What should happen, e.g. Each time slot can be chosen with Tab and Enter'],
+  ['evidence', 'Evidence', 'Where the proof is, e.g. evidence/book-time-keyboard.mp4'],
+  ['why', 'Why', 'Why this severity, e.g. Keyboard users cannot book at all'],
+  ['owner', 'Owner', 'Who will fix it, e.g. Web team'],
+];
+const DETAIL_RE = /^\s{4,}(Step|Role|Setup|Task|Expected|Evidence|Why|Owner)\s*:\s*(.*)$/i;
+const detailKey = label => DETAILS.find(([, l]) => l.toLowerCase() === label.toLowerCase())[0];
+const detailLines = details => DETAILS.filter(([k]) => details?.[k]?.trim()).map(([k, l]) => `    ${l}: ${details[k].replace(/\s+/g, ' ').trim()}`);
+const detailCount = details => DETAILS.filter(([k]) => details?.[k]?.trim()).length;
+const copyIssue = i => ({ ...i, ...(i.details ? { details: { ...i.details } } : {}) });
+
+const normalizeMark = m => (m === '' || m === undefined ? ' ' : m.toLowerCase());
+const slugify = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'screen';
+
+// An issue can name the component it's in: "`TabItemLong` — Label is cut off (high)".
+const COMPONENT_RE = /^`([^`]+)`\s*(?:[—–:-]\s*)?/;
+
+function splitSeverity(s) {
+  const m = s.match(SEV_RE);
+  const text = m ? s.slice(0, m.index).trim() : s.trim();
+  const c = text.match(COMPONENT_RE);
+  return {
+    text: c ? text.slice(c[0].length).trim() : text,
+    severity: m ? m[1].toLowerCase() : '',
+    ...(c ? { component: c[1].trim() } : {}),
+  };
+}
+
+function classifyIssueText(raw) {
+  const text = raw.trim();
+  const note = text.match(NOTE_PREFIX_RE);
+  if (note) return { note: text.slice(note[0].length).trim() || text };
+  if (CANT_TEST_RE.test(text)) return { note: text };
+  const sev = text.match(SEV_PREFIX_RE);
+  if (!sev) return { issue: splitSeverity(text) };
+  const issue = splitSeverity(text.slice(sev[0].length));
+  return { issue: { ...issue, severity: issue.severity || sev[1].toLowerCase() } };
+}
+
+function addIssueText(check, raw) {
+  const c = classifyIssueText(raw);
+  if (c.issue) check.issues.push(c.issue);
+  else check.notes.push(c.note);
+}
+
+function joinSeverity({ text, severity, component = '' }) {
+  const comp = component.replace(/`/g, '').trim();
+  const t = [comp && `\`${comp}\``, text.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' — ');
+  if (!severity) return t;
+  return t ? `${t} (${severity})` : `(${severity})`;
+}
+
+/** "iOS, Android · Login · 1.4.3 · Text is unreadable (medium)" — mirrors parseOther() in checklist-md.ts. */
+function parseOtherLine(line) {
+  const m = line.match(/^- (?:\[(.)\]\s*)?(.+)$/);
+  if (!m) return null;
+  const parts = m[2].split(/\s+·\s+/);
+  if (parts.length < 2) return null;
+  const platforms = parts[0].split(/\s*,\s*/).map(p => p.trim().toLowerCase()).filter(p => PLATFORM_LABEL[p]);
+  if (!platforms.length) return null;
+  const item = { platforms, screen: '', wcag: '', ...splitSeverity(parts[parts.length - 1]) };
+  for (const part of parts.slice(1, -1)) {
+    if (CRITERIA_RE.test(part.trim())) item.wcag = part.trim();
+    else item.screen = part.trim();
+  }
+  return item;
+}
+
+function formatOther(item) {
+  if (!item.text.trim() && !item.component?.trim()) return '';
+  return [item.platforms.map(p => PLATFORM_LABEL[p]).join(', '), item.screen.trim(), item.wcag.trim(), joinSeverity(item)]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function otherOnScreen(item, screen) {
+  return item.platforms.includes(screen.platform) && (isAppWide(screen.name) ? !item.screen : sameName(item.screen, screen.name));
+}
+
+function parseDoc(text) {
+  const lines = text.split(/\r?\n/);
+  const blocks = [];
+  const screens = [];
+  const checks = [];
+  const refs = new Map();
+  const setups = new Map();
+  const index = new Map();
+  const anchors = new Set();
+  const sharedRows = [];
+  let inShared = false;
+  let title = '';
+  let zone = 'intro';
+  let platform = null;
+  let indexSection = '';
+  let indexEntry = null;
+  let screen = null;
+  let group = null;
+  let cur = null;
+  let raw = null;
+  let other = null;
+  let notes = null;
+  let inComment = false;
+
+  const pushRaw = line => {
+    if (!raw) blocks.push((raw = { type: 'raw', lines: [] }));
+    raw.lines.push(line);
+  };
+  const startBlock = b => {
+    blocks.push(b);
+    raw = null;
+    return b;
+  };
+
+  for (const line of lines) {
+    let m;
+    if (cur) {
+      if (FLAG_RE.test(line)) {
+        cur.lines.push(line);
+        cur.flagLines.push(line);
+        cur.flags.push(line.trim().replace(/^⚑\s*/, ''));
+        continue;
+      }
+      // "    Role: Patient": a report field for the issue above it.
+      if ((m = line.match(DETAIL_RE)) && cur.issues.length) {
+        cur.lines.push(line);
+        const issue = cur.issues[cur.issues.length - 1];
+        if (m[2].trim()) (issue.details ??= {})[detailKey(m[1])] = m[2].trim();
+        continue;
+      }
+      // "  - issue", or indented text written without the dash ("  High - …", "  Note: …").
+      if (SUB_RE.test(line) || LOOSE_RE.test(line)) {
+        cur.lines.push(line);
+        addIssueText(cur, line.replace(SUB_RE, ''));
+        continue;
+      }
+      cur = null;
+    }
+
+    if (/^# /.test(line)) {
+      const head = line.slice(2).trim();
+      screen = group = null;
+      if (PLATFORMS[head]) {
+        zone = 'platform';
+        platform = PLATFORMS[head];
+      } else if (/^Tester notes\b/.test(head)) {
+        zone = 'notes';
+        notes = startBlock({ type: 'auditNotes', lines: [line], dirty: false });
+        continue;
+      } else if (/^Other findings\b/.test(head)) {
+        zone = 'other';
+        pushRaw(line);
+        other = startBlock({ type: 'other', lines: [], entries: [], dirty: false });
+        continue;
+      } else if (zone === 'intro' && !title) {
+        title = head;
+      } else {
+        zone = 'ignore';
+      }
+      pushRaw(line);
+      continue;
+    }
+
+    if (zone === 'notes') {
+      notes.lines.push(line);
+      continue;
+    }
+
+    if (zone === 'other') {
+      other.lines.push(line);
+      const trimmed = line.trim();
+      let item = null;
+      if (inComment) inComment = !trimmed.includes('-->');
+      else if (trimmed.startsWith('<!--')) inComment = !trimmed.includes('-->');
+      else if ((m = line.match(DETAIL_RE)) && other.entries.at(-1)?.item) {
+        if (m[2].trim()) (other.entries.at(-1).item.details ??= {})[detailKey(m[1])] = m[2].trim();
+        continue;
+      } else item = parseOtherLine(line);
+      other.entries.push(item ? { item } : { raw: line });
+      continue;
+    }
+
+    if (zone === 'intro') {
+      if ((m = line.match(/^\*\*([^*]+)\*\*$/))) indexSection = m[1];
+      else if ((m = line.match(/^- \*\*(.+?)\*\*(?: — (.+))?$/))) {
+        indexEntry = { section: indexSection, info: m[2] ?? '', notes: [] };
+        if (!index.has(m[1])) index.set(m[1], indexEntry);
+      } else if (indexEntry && (m = line.match(/^\s{2,}- (.+)$/))) indexEntry.notes.push(m[1]);
+      else if (/^## /.test(line)) {
+        indexSection = '';
+        inShared = /^## Shared components/.test(line);
+      } else if (inShared && line.startsWith('| `')) sharedRows.push(line.split(/(?<!\\)\|/).slice(1, -1).map(c => c.trim().replace(/\\\|/g, '|')));
+    } else if (zone === 'platform') {
+      if (/^## /.test(line)) screen = group = null;
+      else if ((m = line.match(/^### (.+)$/))) {
+        let name = m[1].trim();
+        const legacy = name.match(BLOCKED_RE);
+        if (legacy) name = name.slice(0, legacy.index).trim() || name;
+        const meta = index.get(name);
+        let anchor = `${platform}-${slugify(name)}`;
+        for (let n = 2; anchors.has(anchor); n++) anchor = `${platform}-${slugify(name)}-${n}`;
+        anchors.add(anchor);
+        screen = { platform, name, anchor, section: isAppWide(name) ? APP_WIDE : (meta?.section ?? (screen?.platform === platform ? screen.section : '')), index: meta, meta: [], groups: [] };
+        screen.blocked = legacy ? { reason: legacy[1].trim() } : null;
+        screen.heading = startBlock({ type: 'heading', screen, lines: [line], legacy: Boolean(legacy), dirty: false });
+        screen.blockedBlock = null;
+        screen.note = '';
+        screen.noteBlocks = [];
+        screen.modals = [];
+        screen.modalBlocks = [];
+        screen.captured = [];
+        screen.capturedBlocks = [];
+        screens.push(screen);
+        group = null;
+        continue;
+      } else if (screen && (m = line.match(BLOCKED_LINE_RE))) {
+        screen.blocked = { reason: [screen.blocked?.reason, m[1].trim()].filter(Boolean).join('; ') };
+        screen.blockedBlock ??= startBlock({ type: 'blocked', screen, lines: [], dirty: false });
+        screen.blockedBlock.lines.push(line);
+        continue;
+      } else if (screen && (m = line.match(NOTE_LINE_RE))) {
+        if (m[1].trim()) screen.note = [screen.note, m[1].trim()].filter(Boolean).join('\n');
+        // Note lines stay where they are until edited; then they're written together under the heading.
+        const last = blocks[blocks.length - 1];
+        if (!raw && last?.type === 'note' && last.screen === screen) last.lines.push(line);
+        else screen.noteBlocks.push(startBlock({ type: 'note', screen, lines: [line], dirty: false }));
+        continue;
+      } else if (screen && (m = line.match(CAPTURED_LINE_RE))) {
+        if (m[1].trim()) screen.captured.push(m[1].trim());
+        const last = blocks[blocks.length - 1];
+        if (!raw && last?.type === 'captured' && last.screen === screen) last.lines.push(line);
+        else screen.capturedBlocks.push(startBlock({ type: 'captured', screen, lines: [line], dirty: false }));
+        continue;
+      } else if (screen && (m = line.match(MODAL_LINE_RE))) {
+        if (m[2].trim()) screen.modals.push({ name: m[2].trim(), done: /x/i.test(m[1] ?? '') });
+        const last = blocks[blocks.length - 1];
+        if (!raw && last?.type === 'modal' && last.screen === screen) last.lines.push(line);
+        else screen.modalBlocks.push(startBlock({ type: 'modal', screen, lines: [line], dirty: false }));
+        continue;
+      } else if (screen && !group && ADDED_RE.test(line)) {
+        screen.added = true;
+        if (!screen.index) screen.section = ADDED_SECTION;
+      } else if (!screen) {
+        if ((m = line.match(/^> \*\*Setup:\*\*\s*(.+)$/))) setups.set(platform, m[1]);
+        else if ((m = line.match(REF_RE))) refs.set(`${platform}|${m[2]}`, { criteria: m[3], body: m[4] });
+      } else if ((m = line.match(/^#### (.+)$/))) {
+        group = { title: m[1].trim(), checks: [] };
+        screen.groups.push(group);
+      } else if ((m = line.match(CHECK_RE))) {
+        if (!group) screen.groups.push((group = { title: 'Checks', untitled: true, checks: [] }));
+        const rest = m[6];
+        const unreviewed = UNREVIEWED_RE.test(rest);
+        const auto = rest.match(AUTO_RE);
+        const note = rest.replace(UNREVIEWED_RE, ' ').replace(AUTO_RE, '').replace(/^\s*:\s*/, '').trim();
+        cur = startBlock({
+          type: 'check',
+          index: checks.length,
+          screen,
+          lines: [line],
+          mark: normalizeMark(m[1]),
+          label: m[2],
+          ids: m[3],
+          text: m[4],
+          slug: m[5],
+          unreviewed,
+          measured: auto ? (auto[1] ?? 'measured on device') : '',
+          issues: [],
+          notes: [],
+          flags: [],
+          flagLines: [],
+          dirty: false,
+        });
+        if (note) addIssueText(cur, note);
+        checks.push(cur);
+        group.checks.push(cur);
+        continue;
+      } else if (!group && line.trim()) {
+        screen.meta.push(line.trim());
+      }
+    }
+    pushRaw(line);
+  }
+
+  // Files from before Tester notes existed get an empty one at the end, written once there's text.
+  notes ??= startBlock({ type: 'auditNotes', lines: [], dirty: false });
+  notes.text = notes.lines.slice(1).filter(l => l.trim() !== NOTES_INTRO).join('\n').trim();
+
+  return { title, blocks, screens, checks, refs, setups, other, notes, sharedRows, screenNames: [...index.keys()], platforms: [...new Set(screens.map(s => s.platform))] };
+}
+
+/**
+ * Checklist text with a new screen added on each of `platforms`, before App-wide: the checks
+ * every scanned screen on that platform has, unanswered, under the Added by tester line.
+ * Returns an error message instead when it can't.
+ */
+function addPage(text, name, platforms) {
+  name = name.replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim();
+  if (!name) return { error: 'Enter a name.' };
+  const d = parseDoc(text);
+  if (d.screens.some(s => platforms.includes(s.platform) && sameName(s.name, name)) || isAppWide(name)) return { error: `There's already one called “${name}”.` };
+  const insert = new Map();
+  for (const p of platforms) {
+    const scanned = d.screens.filter(s => s.platform === p && !isAppWide(s.name));
+    if (!scanned.length) return { error: `There's no ${PLATFORM_LABEL[p]} screen to copy checks from.` };
+    const slugs = scanned.map(s => new Set(s.groups.flatMap(g => g.checks.map(c => c.slug))));
+    const lines = [`### ${name}`, '', ADDED_LINE];
+    for (const g of scanned[0].groups) {
+      const checks = g.checks.filter(c => slugs.every(set => set.has(c.slug)));
+      if (!checks.length) continue;
+      lines.push('');
+      if (!g.untitled) lines.push(`#### ${g.title}`, '');
+      lines.push(...checks.map(c => `- [ ] ${c.label}`));
+    }
+    insert.set(p, [...lines, '']);
+  }
+  // Before the platform's App-wide heading, or at the end of its part.
+  const out = [];
+  let part = null;
+  const flush = () => {
+    if (!insert.has(part)) return;
+    while (out.length && !out[out.length - 1].trim()) out.pop();
+    out.push('', ...insert.get(part));
+    insert.delete(part);
+  };
+  for (const line of text.split(/\r?\n/)) {
+    if (/^# /.test(line)) {
+      flush();
+      part = PLATFORMS[line.slice(2).trim()] ?? null;
+    } else if (/^### /.test(line) && isAppWide(line.slice(4).trim()) && insert.has(part)) {
+      out.push(...insert.get(part));
+      insert.delete(part);
+    }
+    out.push(line);
+  }
+  flush();
+  return { text: out.join('\n'), name };
+}
+
+/** Checklist text without the added screen `name` (only screens with the Added by tester line), on every platform. */
+function removePage(text, name) {
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^### (.+)$/);
+    if (m && sameName(m[1], name)) {
+      let end = i + 1;
+      while (end < lines.length && !/^#{1,3} /.test(lines[end])) end++;
+      if (lines.slice(i + 1, end).some(l => ADDED_RE.test(l))) {
+        i = end - 1;
+        continue;
+      }
+    }
+    out.push(lines[i]);
+  }
+  return out.join('\n');
+}
+
+function serialize(doc) {
+  const out = [];
+  for (const b of doc.blocks) {
+    if (b.type === 'raw' || !b.dirty) {
+      out.push(...b.lines);
+    } else if (b.type === 'check') {
+      // Issue text only counts on a fail; anywhere else it's kept as a note.
+      const written = b.issues.filter(i => joinSeverity(i));
+      const texts = written.map(joinSeverity);
+      const [first, ...more] = b.mark === '!' ? written : [];
+      const notes = [...(b.mark === '!' ? [] : texts), ...b.notes];
+      out.push(`- [${b.mark}] ${b.label}${b.unreviewed ? ` ${UNREVIEWED_HINT}` : ''}${first ? `: ${joinSeverity(first)}` : ''}`);
+      if (first) out.push(...detailLines(first.details));
+      more.forEach(i => out.push(`  - ${joinSeverity(i)}`, ...detailLines(i.details)));
+      notes.forEach(t => out.push(`  Note: ${t}`));
+      out.push(...b.flagLines);
+    } else if (b.type === 'heading') {
+      // Rewrites an old "Name - BLOCKED" heading to the name plus a Blocked line.
+      out.push(b.legacy ? `### ${b.screen.name}` : b.lines[0]);
+      if (b.screen.blocked && !b.screen.blockedBlock) out.push('', blockedLine(b.screen.blocked.reason));
+      if (b.screen.note.trim() && !b.screen.noteBlocks.length) out.push('', ...noteLines(b.screen.note));
+      if (modalLines(b.screen.modals).length && !b.screen.modalBlocks.length) out.push('', ...modalLines(b.screen.modals));
+      if (b.screen.captured.length && !b.screen.capturedBlocks.length) out.push('', ...capturedLines(b.screen.captured));
+    } else if (b.type === 'blocked') {
+      if (b.screen.blocked) out.push(blockedLine(b.screen.blocked.reason));
+    } else if (b.type === 'note') {
+      if (b === b.screen.noteBlocks[0]) out.push(...noteLines(b.screen.note));
+    } else if (b.type === 'captured') {
+      if (b === b.screen.capturedBlocks[0]) out.push(...capturedLines(b.screen.captured));
+    } else if (b.type === 'modal') {
+      if (b === b.screen.modalBlocks[0]) out.push(...modalLines(b.screen.modals));
+    } else if (b.type === 'auditNotes') {
+      if (!b.text.trim()) continue;
+      while (out.length && !out[out.length - 1].trim()) out.pop();
+      out.push('', NOTES_HEADING, '', NOTES_INTRO, '', ...b.text.trimEnd().split('\n'), '');
+    } else if (b.type === 'other') {
+      const lines = b.entries
+        .flatMap(e => (e.item ? (formatOther(e.item) ? [`- [!] ${formatOther(e.item)}`, ...detailLines(e.item.details)] : []) : [e.raw]));
+      while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+      out.push(...lines, '');
+    }
+  }
+  return out.join('\n');
+}
+
+function screenStatus(s, doc) {
+  const checks = s.groups.flatMap(g => g.checks);
+  let pass = 0, fail = 0, na = 0, unreviewed = 0;
+  for (const c of checks) {
+    if (c.mark === 'x') pass++;
+    else if (c.mark === '!') fail++;
+    else if (c.mark === '-') na++;
+    if (c.unreviewed) unreviewed++;
+  }
+  const others = doc?.other ? doc.other.entries.filter(e => e.item && formatOther(e.item) && otherOnScreen(e.item, s)).length : 0;
+  const left = checks.length - pass - fail - na + unreviewed;
+  // Modals still to open and test keep the screen from being finished.
+  // So do VoiceOver captures not yet turned into issues or dismissed.
+  const modalsLeft = (s.modals ?? []).filter(x => !x.done).length + (s.captured ?? []).length;
+  return { total: checks.length, pass, fail, na, unreviewed, left, modalsLeft, captured: (s.captured ?? []).length, others, blocked: Boolean(s.blocked), failed: fail > 0 || others > 0, done: left === 0 && modalsLeft === 0 };
+}
+/**
+ * How many answers differ between two parsed checklists: marks, issues, notes, Blocked, and
+ * Other findings. Formatting-only differences (e.g. after the CLI regenerates the file) count as none.
+ */
+function answerDiff(a, b) {
+  const answers = d => {
+    const m = new Map();
+    for (const c of d.checks) {
+      m.set(`check|${c.screen.platform}|${c.screen.name}|${c.slug}`, [c.mark, c.unreviewed, ...c.issues.flatMap(i => [joinSeverity(i), ...detailLines(i.details)]), ...c.notes].join('\n'));
+    }
+    for (const s of d.screens) if (s.blocked) m.set(`blocked|${s.platform}|${s.name}`, s.blocked.reason.trim());
+    for (const s of d.screens) if (s.note.trim()) m.set(`note|${s.platform}|${s.name}`, noteLines(s.note).join('\n'));
+    if (d.notes?.text) m.set('notes', d.notes.text);
+    for (const s of d.screens) if (s.captured.length) m.set(`captured|${s.platform}|${s.name}`, s.captured.join('\n'));
+    for (const s of d.screens) if (s.modals.length) m.set(`modals|${s.platform}|${s.name}`, modalLines(s.modals).join('\n'));
+    for (const e of d.other?.entries ?? []) if (e.item && formatOther(e.item)) m.set(`other|${formatOther(e.item)}`, '');
+    return m;
+  };
+  const x = answers(a);
+  const y = answers(b);
+  let changed = 0;
+  for (const k of new Set([...x.keys(), ...y.keys()])) if (x.get(k) !== y.get(k)) changed++;
+  const answered = d => d.checks.filter(c => ['x', '!', '-'].includes(c.mark) && !c.unreviewed).length;
+  return { changed, answeredA: answered(a), answeredB: answered(b), sameTitle: a.title === b.title };
+}
+// </core>
+
+// VS Code Live Server reloads the page whenever a file in the folder changes: this page's own
+// saves, a VoiceOver capture (bt-a11y sr capture), the CLI rewriting checklist.md. A reload closes
+// what you were doing and loses the permission to save to the file until you open it again.
+// Live Server's injected script (which runs after this one) listens on a WebSocket ending in
+// "/ws" and reloads on a "reload" message. Once a checklist is open, drop those and read the
+// file again instead (reloadIfChanged); before that, reloads (e.g. editing this HTML) go through.
+let lastWriteAt = 0;
+const OWN_WRITE_MS = 3000;
+if (location.protocol.startsWith('http') && window.WebSocket) {
+  const NativeWS = window.WebSocket;
+  const onmessage = Object.getOwnPropertyDescriptor(NativeWS.prototype, 'onmessage');
+  window.WebSocket = class extends NativeWS {
+    constructor(url, protocols) {
+      super(url, protocols);
+      if (!onmessage || !/\/ws\/?$/.test(String(url))) return;
+      let handler = null;
+      Object.defineProperty(this, 'onmessage', {
+        configurable: true,
+        get: () => handler,
+        set: fn => {
+          handler = fn;
+          onmessage.set.call(this, typeof fn !== 'function' ? fn : e => {
+            if (e.data === 'reload' && (doc || Date.now() - lastWriteAt < OWN_WRITE_MS)) {
+              if (doc && !document.activeElement?.matches('input[type=text], textarea')) reloadIfChanged();
+              return;
+            }
+            fn.call(this, e);
+          });
+        },
+      });
+    }
+  };
+}
+
+const MARKS = [
+  { mark: 'x', label: 'Pass', icon: 'X', key: 'p', cls: 'pass' },
+  { mark: '!', label: 'Fail', icon: '!', key: 'f', cls: 'fail' },
+  { mark: '-', label: 'N/A', icon: '–', key: 'n', cls: 'na' },
+];
+// The audit folder this copy belongs to, filled in by installChecklistUi() in src/wizard/session.ts.
+// Every project's file is named checklist.md, and Chrome gives all file:// pages the same storage,
+// so browser copies, the last-opened file, and file handles are kept per audit folder.
+const AUDIT_ID = "/Users/administrator/BlueTread/Github/bt-a11y-toolkit/all-screens-audit/a11y-audit";
+const scoped = name => (AUDIT_ID ? `${AUDIT_ID}|${name}` : name);
+const SESSION_PREFIX = 'bt-a11y-checklist-session:';
+const LAST_FILE_KEY = AUDIT_ID ? `bt-a11y-checklist-last-file:${AUDIT_ID}` : 'bt-a11y-checklist-last-file';
+const LAST_SCREEN_PREFIX = 'bt-a11y-checklist-screen:';
+
+const $ = s => document.querySelector(s);
+const main = $('#main');
+const esc = s =>
+  String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const cap = s => s[0].toUpperCase() + s.slice(1);
+// Severity is never shown by color alone: a decorative shape (hidden from screen readers) plus the word.
+const SEV_SHAPE = { critical: '■', high: '▲', medium: '●', low: '○' };
+const sevShape = s => `<span class="sev-shape sev-${s}" aria-hidden="true">${SEV_SHAPE[s]}</span>`;
+const sevTag = s => `<span class="sev-tag sev-${s}">${sevShape(s)}${cap(s)}</span>`;
+/** The shape for a ⚑ line that names a severity ("High: …" or "… (high) …"), else nothing. */
+const flagShape = f => { const m = f.match(/^(critical|high|medium|low)\b/i) || f.match(/\((critical|high|medium|low)\)/i); return m ? `${sevShape(m[1].toLowerCase())} ` : ''; };
+// A website-only audit lists pages (URLs), not app screens.
+const webOnly = () => !!doc && doc.platforms.length === 1 && doc.platforms[0] === 'web';
+
+let doc = null;
+const state = { fileName: '', handle: null, pendingHandle: null, lastModified: 0, current: 0, platform: '', saveTimer: null, saving: false, conflict: false, unsaved: false };
+
+function renderInline(md) {
+  return esc(md)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[\s(])[_*](.+?)[_*](?=$|[\s).,:;])/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => (/^(https?:\/\/|[\w./-]+\.md$)/.test(u) ? `<a href="${u}">${t}</a>` : t));
+}
+
+// ---------- screens across platforms ----------
+// checklist.md has a section per platform; the app shows each screen once, with a tab per platform.
+const normName = n => n.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Same idea as resolveScreenName() in checklist-md.ts: edited headings ("LOGIN", "PAPQuestions (step 1)") still pair up. */
+function pageKey(name, known) {
+  if (isAppWide(name)) return APP_WIDE;
+  const exact = known.find(k => normName(k) === normName(name));
+  if (exact) return exact;
+  let best = '';
+  for (const k of known) {
+    if (name.toLowerCase().startsWith(k.toLowerCase()) && !/[a-z0-9]/i.test(name[k.length] ?? '') && k.length > best.length) best = k;
+  }
+  if (best) return best;
+  const first = name.match(/^[^\s:(]+/)?.[0] ?? name;
+  return known.find(k => normName(k) === normName(first)) ?? name;
+}
+
+function buildPages(d) {
+  // The screen index at the top of the file has every screen's real name, even when both platforms' headings were edited.
+  const known = d.screenNames.length ? d.screenNames : [...new Set(d.screens.map(s => s.name))];
+  const pages = new Map();
+  for (const s of d.screens) {
+    const key = pageKey(s.name, known);
+    let page = pages.get(key);
+    if (!page) pages.set(key, (page = { key, name: isAppWide(s.name) ? s.name : key, section: s.section, screens: {} }));
+    if (!page.screens[s.platform]) page.screens[s.platform] = s;
+    if (s.index && !isAppWide(s.name)) page.section = s.section;
+    s.page = page;
+  }
+  return [...pages.values()];
+}
+
+/** The page's screen on the chosen platform, or the first platform it has. */
+const screenOn = page => page.screens[state.platform] ?? Object.values(page.screens)[0];
+
+function pageStatus(page) {
+  const list = Object.values(page.screens).map(status);
+  const left = list.reduce((n, st) => n + (st.blocked ? 0 : st.left), 0);
+  const modalsLeft = list.reduce((n, st) => n + (st.blocked ? 0 : st.modalsLeft), 0);
+  return {
+    left,
+    modalsLeft,
+    blocked: list.every(st => st.blocked),
+    failed: list.some(st => st.failed),
+    done: list.every(st => st.done || st.blocked),
+  };
+}
+const status = s => screenStatus(s, doc);
+
+function badge(st) {
+  // Untested modals count as left, like unanswered checks.
+  const left = st.left + (st.modalsLeft ?? 0);
+  if (st.blocked) return '<span class="badge blocked">Blocked</span>';
+  if (st.failed) return `<span class="badge fail">Fail${left ? ` · ${left} left` : ''}</span>`;
+  if (st.done) return '<span class="badge pass">Pass</span>';
+  return `<span class="badge todo">${left} left</span>`;
+}
+
+function flagClass(f) {
+  const m = f.match(/^(Critical|High|Medium|Low|Verify)\b/i);
+  return m ? (m[1].toLowerCase() === 'critical' ? 'high' : m[1].toLowerCase()) : '';
+}
+
+// ---------- rendering ----------
+
+function renderSidebar() {
+  const q = $('#filter').value.trim().toLowerCase();
+  const hideDone = $('#hideDone').checked;
+  let html = '';
+  let lastSection = null;
+  const currentPage = doc.screens[state.current].page;
+  // Per heading: how many pages it has, and how many still need checking (not finished, not blocked).
+  const counts = new Map();
+  for (const page of doc.pages) {
+    const c = counts.get(page.section) ?? { total: 0, left: 0 };
+    const st = pageStatus(page);
+    c.total++;
+    if (!st.done && !st.blocked) c.left++;
+    counts.set(page.section, c);
+  }
+  for (const page of doc.pages) {
+    const st = pageStatus(page);
+    const isCurrent = page === currentPage;
+    if (q && !page.name.toLowerCase().includes(q)) continue;
+    if (hideDone && (st.done || st.blocked) && !isCurrent) continue;
+    if (page.section !== lastSection) {
+      if (lastSection !== null) html += '</ul>';
+      const c = counts.get(page.section);
+      const left = c.left === 0 ? 'all checked' : `${c.left} to check`;
+      html += `<h2>${esc(page.section || (webOnly() ? 'Pages' : 'Screens'))} <span class="count">(${c.total}) · ${left}</span></h2><ul>`;
+      lastSection = page.section;
+    }
+    html += `<li><a href="#${screenOn(page).anchor}"${isCurrent ? ' aria-current="page"' : ''}><span>${esc(page.name)}</span>${badge(st)}</a></li>`;
+  }
+  if (lastSection !== null) html += '</ul>';
+  $('#screenList').innerHTML = html || '<p class="muted">No screens match.</p>';
+}
+
+function renderProgress() {
+  let total = 0, pass = 0, fail = 0, na = 0, open = 0, sPass = 0, sFail = 0, sBlocked = 0;
+  const done = {};
+  for (const s of doc.screens) {
+    const st = status(s);
+    total += st.total;
+    pass += st.pass;
+    fail += st.fail - st.unreviewed;
+    na += st.na;
+    open += st.left;
+    const d = (done[s.platform] ??= { done: 0, total: 0 });
+    d.done += st.total - st.left;
+    d.total += st.total;
+  }
+  for (const page of doc.pages) {
+    const st = pageStatus(page);
+    if (st.blocked) sBlocked++;
+    else if (st.failed) sFail++;
+    else if (st.done) sPass++;
+  }
+  const perPlatform = doc.platforms.length > 1 ? ` (${doc.platforms.map(p => `${PLATFORM_LABEL[p]} ${done[p].done}/${done[p].total}`).join(' · ')})` : '';
+  const pct = n => `${total ? ((n / total) * 100).toFixed(2) : 0}%`;
+  $('#progress').innerHTML = `
+    <div><strong>${total - open} of ${total}</strong> checks done${perPlatform} · ${webOnly() ? 'Pages' : 'Screens'}: ${sPass} passed, ${sFail} failed, ${sBlocked ? `${sBlocked} blocked, ` : ''}${doc.pages.length - sPass - sFail - sBlocked} to go</div>
+    <div class="bar" role="img" aria-label="${pass} pass, ${fail} fail, ${na} not applicable, ${open} not checked or not reviewed">
+      <span class="b-pass" style="width:${pct(pass)}"></span><span class="b-fail" style="width:${pct(fail)}"></span><span class="b-na" style="width:${pct(na)}"></span>
+    </div>`;
+}
+
+function refreshStatus() {
+  renderSidebar();
+  renderProgress();
+  const s = doc.screens[state.current];
+  const b = $('#screenBadge');
+  if (b) b.innerHTML = badge(pageStatus(s.page));
+  for (const [p, scr] of Object.entries(s.page.screens)) {
+    const t = main.querySelector(`.tab[data-platform="${p}"] .tab-badge`);
+    if (t) t.innerHTML = badge(status(scr));
+  }
+  const f = $('#finish');
+  if (f) f.innerHTML = finishHtml(doc.screens[state.current]);
+  refreshComponents();
+}
+
+// ---------- components ----------
+// Issues that name a component are tallied across the whole checklist, so a repeat offender shows up.
+
+const compKey = name => (name ?? '').replace(/`/g, '').trim().toLowerCase();
+
+/** Every logged issue that names a component: failed checks plus Other findings. */
+function componentIssues() {
+  const out = [];
+  for (const c of doc.checks) {
+    if (c.mark !== '!') continue;
+    for (const it of c.issues) if (compKey(it.component)) out.push({ ...it, screen: c.screen });
+  }
+  for (const e of doc.other?.entries ?? []) {
+    if (!e.item || !compKey(e.item.component)) continue;
+    const screen = doc.screens.find(s => e.item.platforms.includes(s.platform) && otherOnScreen(e.item, s));
+    out.push({ ...e.item, screen });
+  }
+  return out;
+}
+
+function componentTally() {
+  const tally = new Map();
+  for (const it of componentIssues()) {
+    const key = compKey(it.component);
+    const t = tally.get(key) ?? { name: it.component.replace(/`/g, '').trim(), count: 0, screens: new Set(), worst: '' };
+    t.count++;
+    if (it.screen) t.screens.add(`${it.screen.page?.name ?? it.screen.name} (${PLATFORM_LABEL[it.screen.platform]})`);
+    const sev = it.severity || 'low';
+    if (!t.worst || SEVERITIES.indexOf(sev) < SEVERITIES.indexOf(t.worst)) t.worst = sev;
+    tally.set(key, t);
+  }
+  return tally;
+}
+
+function countHtml(component, tally = state.tally) {
+  const n = tally?.get(compKey(component))?.count ?? 0;
+  return `<span class="ccount" title="Issues logged for this component across the checklist">${n ? `${n}× logged` : ''}</span>`;
+}
+
+/** Refresh the counts beside component fields, the suggestions, and the Components dialog. */
+function refreshComponents() {
+  state.tally = componentTally();
+  main.querySelectorAll('.issue').forEach(row => {
+    const input = row.querySelector('.comp');
+    const span = row.querySelector('.ccount');
+    if (input && span) span.outerHTML = countHtml(input.value);
+  });
+  const shared = doc.sharedRows.map(r => r[0].replace(/`/g, '').trim());
+  const saved = loadSaved().map(x => x.component).filter(Boolean);
+  const names = [...new Map([...shared, ...saved, ...[...state.tally.values()].map(t => t.name)].map(n => [compKey(n), n])).values()].filter(Boolean);
+  $('#componentList').innerHTML = names.sort((a, b) => a.localeCompare(b)).map(n => `<option value="${esc(n)}"></option>`).join('');
+  const rows = [...state.tally.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  $('#componentTally').innerHTML = rows.length
+    ? `<table><thead><tr><th>Component</th><th>Issues</th><th>Worst</th><th>Screens</th></tr></thead><tbody>${rows
+        .map(t => `<tr><td><code>${esc(t.name)}</code></td><td>${t.count}</td><td>${sevTag(t.worst)}</td><td>${[...t.screens].map(esc).join('<br>')}</td></tr>`)
+        .join('')}</tbody></table>`
+    : '<p class="muted">None yet. When you fail a check, type the component in the issue’s <em>Component</em> field and it’s counted here.</p>';
+}
+
+function issueRow(item, k, withWcag) {
+  return `<div class="issue" data-ii="${k}">
+    ${withWcag ? `<input class="wcag" data-field="wcag" value="${esc(item.wcag)}" placeholder="1.4.3" aria-label="WCAG criterion for issue ${k + 1}">` : ''}
+    <input class="itext" data-field="text" value="${esc(item.text)}" placeholder="What's wrong, e.g. Pay button text overlaps the icon" aria-label="Issue ${k + 1} description">
+    <input class="comp" data-field="component" value="${esc(item.component ?? '')}" list="componentList" placeholder="Component (optional)" aria-label="Issue ${k + 1} component, optional">
+    ${countHtml(item.component)}
+    <select data-field="severity" aria-label="Issue ${k + 1} severity">
+      ${SEVERITIES.map(s => `<option value="${s}"${(item.severity || 'low') === s ? ' selected' : ''}>${cap(s)}</option>`).join('')}
+    </select>
+    <button type="button" class="remove" aria-label="Remove issue ${k + 1}">✕</button>
+    <details class="idetails"${detailCount(item.details) ? ' open' : ''}>
+      <summary>Report details for issue ${k + 1} <span class="muted">(${detailCount(item.details)} of ${DETAILS.length} filled in)</span></summary>
+      <div class="dgrid">${DETAILS.map(([key, label, hint]) => `
+        <label>${label} <input type="text" data-field="d:${key}" value="${esc(item.details?.[key] ?? '')}" placeholder="${esc(hint)}"></label>`).join('')}
+      </div>
+    </details>
+  </div>`;
+}
+
+/** "d:role" fields go in the issue's report details; the rest (text, severity, component, wcag) on the issue. */
+function setIssueField(issue, field, value) {
+  if (field.startsWith('d:')) (issue.details ??= {})[field.slice(2)] = value;
+  else issue[field] = value;
+}
+
+const showIssues = c => c.mark === '!' || c.issues.some(i => i.text || i.severity);
+
+// ---------- fail on every screen ----------
+// One problem that's on every screen (e.g. every page title is just the app name): fail the check
+// on every other screen of this platform with the same issues. Blocked screens are left alone.
+
+/** The same check on the platform's other screens that aren't blocked. */
+const siblings = c => doc.checks.filter(x => x !== c && x.slug === c.slug && x.screen.platform === c.screen.platform && !x.screen.blocked);
+const issueKey = c => c.issues.flatMap(i => [joinSeverity(i), ...detailLines(i.details)]).join('\n');
+/** Fail-all is on when this check and every sibling fail with the same issues. */
+const failAllOn = c => c.mark === '!' && siblings(c).length > 0 && siblings(c).every(x => x.mark === '!' && !x.unreviewed && issueKey(x) === issueKey(c));
+// What the siblings were before fail-all, so unticking puts them back (until the page is reloaded).
+const failAllSnapshots = new Map();
+const failAllKey = c => `${c.screen.platform}|${c.slug}`;
+
+function copyFail(from, to) {
+  to.mark = '!';
+  to.issues = from.issues.map(copyIssue);
+  markDirty(to);
+}
+
+function setFailAll(c, on) {
+  const others = siblings(c);
+  if (on) {
+    failAllSnapshots.set(failAllKey(c), others.map(x => ({ x, mark: x.mark, issues: x.issues.map(copyIssue), unreviewed: x.unreviewed, measured: x.measured })));
+    others.forEach(x => copyFail(c, x));
+  } else {
+    const snap = failAllSnapshots.get(failAllKey(c));
+    failAllSnapshots.delete(failAllKey(c));
+    for (const x of others) {
+      const was = snap?.find(e => e.x === x);
+      Object.assign(x, was ? { mark: was.mark, issues: was.issues } : { mark: ' ', issues: [] });
+      markDirty(x);
+      if (was) Object.assign(x, { unreviewed: was.unreviewed, measured: was.measured });
+    }
+  }
+  refreshStatus();
+}
+
+function failAllHtml(c) {
+  const n = siblings(c).length;
+  if (!n || c.mark !== '!') return '';
+  const noun = webOnly() ? 'page' : 'screen';
+  const where = doc.platforms.length > 1 ? `${PLATFORM_LABEL[c.screen.platform]} ${noun}` : noun;
+  const blocked = doc.checks.filter(x => x !== c && x.slug === c.slug && x.screen.platform === c.screen.platform && x.screen.blocked).length;
+  return `<label class="fail-all"><input type="checkbox" class="fail-all-box"${failAllOn(c) ? ' checked' : ''}> Fails on every ${where}: fail it on the other ${n} with the same issue${blocked ? ` <span class="muted">(${blocked} blocked left alone)</span>` : ''}</label>`;
+}
+
+function issuesHtml(c) {
+  return `${c.issues.map((it, k) => issueRow(it, k, false)).join('')}
+    <button type="button" class="link add-issue">+ Add ${c.issues.length ? 'another ' : ''}issue</button>
+    ${failAllHtml(c)}`;
+}
+
+function checkHtml(c) {
+  const ref = doc.refs.get(`${c.screen.platform}|${c.text}`);
+  return `<li class="check" data-ci="${c.index}" data-mark="${esc(c.mark)}">
+    <div class="check-main">
+      <span class="cid">${esc(c.ids)}<span class="todo-tag">To do</span></span>
+      <div class="ctext"><span id="ct${c.index}">${esc(c.text)}</span> <code class="slug">${esc(c.slug)}</code></div>
+      <div class="marks" role="group" aria-label="Result for check ${esc(c.ids)}">
+        ${MARKS.map(m => `<button type="button" class="mark m-${m.cls}" data-mark="${m.mark}" aria-pressed="${c.mark === m.mark}" aria-describedby="ct${c.index}" title="${m.label} (${m.key.toUpperCase()})">${m.icon} ${m.label}</button>`).join('')}
+      </div>
+    </div>
+    <div class="check-body">
+      ${c.measured ? `<p class="measured"><strong>Measured on device:</strong> ${esc(c.measured)}. Re-run <code>npx bt-a11y target-size</code> to update it; changing it here makes it yours.</p>` : ''}
+      ${c.unreviewed ? '<p class="unreviewed"><strong>Scan found issues · not reviewed yet.</strong> Test the screen, then click Fail to confirm (or change the mark).</p>' : ''}
+      ${c.flags.length ? `<ul class="flags">${c.flags.map(f => `<li class="flag ${flagClass(f)}">⚑ ${flagShape(f)}${renderInline(f)}</li>`).join('')}</ul>` : ''}
+      ${c.notes.length ? `<ul class="notes">${c.notes.map(n => `<li><strong>Note:</strong> ${esc(n)}</li>`).join('')}</ul>` : ''}
+      ${ref ? `<details class="howto"><summary>How to test</summary><p><em>${esc(ref.criteria)}</em> ${renderInline(ref.body)}</p></details>` : ''}
+      <div class="issues"${showIssues(c) ? '' : ' hidden'}>${issuesHtml(c)}</div>
+    </div>
+  </li>`;
+}
+
+function groupHtml(g, k) {
+  return `<section class="group" aria-labelledby="g${k}">
+    <div class="group-head">
+      <h3 id="g${k}">${esc(g.title)}</h3>
+      <div class="bulk"><span class="muted">Set unchecked to</span>
+        <button type="button" class="btn" data-bulk="x" aria-label="Set unchecked checks in ${esc(g.title)} to Pass">Pass</button>
+        <button type="button" class="btn" data-bulk="-" aria-label="Set unchecked checks in ${esc(g.title)} to N/A">N/A</button>
+      </div>
+    </div>
+    <ul class="checks">${g.checks.map(checkHtml).join('')}</ul>
+  </section>`;
+}
+
+/** Other findings for the current screen, as indexes into doc.other.entries. */
+const otherHere = () => (doc.other ? doc.other.entries.flatMap((e, i) => (e.item && otherOnScreen(e.item, doc.screens[state.current]) ? [i] : [])) : []);
+
+function otherItemsHtml() {
+  return `${otherHere().map((ei, k) => issueRow(doc.other.entries[ei].item, k, true).replace('class="issue"', `class="issue" data-ei="${ei}"`)).join('')}
+    <button type="button" class="link add-other">+ Add issue</button>`;
+}
+
+/** Checks on a screen with no answer yet. Scan pre-fills ([!] not reviewed) aren't included: they're failures until a tester says otherwise. */
+const unanswered = s => s.groups.flatMap(g => g.checks).filter(c => !['x', '!', '-'].includes(c.mark));
+/** Rows still counted as left: unanswered, or a scan pre-fill nobody has reviewed. */
+const openRows = () => rows().filter(li => {
+  const c = doc.checks[li.dataset.ci];
+  return c.unreviewed || !['x', '!', '-'].includes(c.mark);
+});
+const nextOpenBtn = '<button type="button" class="btn" id="nextOpen">Go to next to-do</button>';
+
+function finishHtml(s) {
+  if (s.blocked) return '<p class="muted">This screen is marked Blocked.</p>';
+  const open = unanswered(s).length;
+  const scan = status(s).unreviewed;
+  const modalsLeft = status(s).modalsLeft;
+  const scanNote = (scan ? ` ${scan} check${scan === 1 ? '' : 's'} the scan failed still need${scan === 1 ? 's' : ''} you to confirm.` : '') +
+    (modalsLeft - status(s).captured ? ` ${modalsLeft - status(s).captured} modal${modalsLeft - status(s).captured === 1 ? '' : 's'} not ticked as tested yet (see Modals at the top).` : '') +
+    (status(s).captured ? ` ${status(s).captured} VoiceOver capture${status(s).captured === 1 ? '' : 's'} still to add as issues or dismiss (at the top).` : '');
+  if (!open) return scanNote ? `<p>Every ${scan ? 'other ' : ''}check is answered.${scanNote}</p>${scan ? nextOpenBtn : ''}` : '<p>Every check on this screen is answered.</p>';
+  return `<p><strong>${open} check${open === 1 ? '' : 's'} not answered yet</strong> (marked <span class="todo-tag" style="display:inline-block">To do</span>). Tested everything and found no other problems? Pass the rest in one go.${scanNote}</p>
+    ${nextOpenBtn}
+    <button type="button" class="btn primary" id="passRest">Pass the rest of this screen (${open})</button>`;
+}
+
+/** The "*deep link `x` · path: A → B · also from: C*" line under a screen heading. */
+const isFindIt = l => /^\*[^*].*\*$/.test(l) && /(deep link|path:|reached from|also from:|https?:)/.test(l);
+
+function findItHtml(line) {
+  if (!line) return '';
+  const rows = line.slice(1, -1).split(' · ').map(part => {
+    let m;
+    if ((m = part.match(/^path: (.+)$/))) return ['Path', m[1].split(' → ').map(n => `<span class="hop">${esc(n)}</span>`).join('<span class="arrow"> → </span>')];
+    if ((m = part.match(/^deep link `(.+)`$/))) return ['Deep link', `<code>${esc(m[1])}</code>`];
+    if ((m = part.match(/^(?:also from|reached from):? (.+)$/))) return [part.startsWith('also') ? 'Also from' : 'Reached from', esc(m[1])];
+    if (/^https?:\/\/\S+$/.test(part)) {
+      const url = esc(part);
+      return ['Page', `<span class="page-link"><a href="${url}" target="_blank" rel="noopener">${url}</a><a class="btn" href="${url}" target="_blank" rel="noopener">Open page<span class="sr-only"> (new tab)</span> <span aria-hidden="true">↗</span></a></span>`];
+    }
+    return ['', renderInline(part)];
+  });
+  return `<section class="findit" aria-label="How to get to this screen"><p class="eyebrow">How to get there</p><dl>${rows
+    .map(([k, v]) => `<div>${k ? `<dt>${k}</dt>` : ''}<dd>${v}</dd></div>`)
+    .join('')}</dl></section>`;
+}
+
+// ---------- VoiceOver captures ----------
+
+/** The checks a capture can go under: the screen's Screen reader group, or every check if it has none. */
+function captureChecks(s) {
+  const sr = s.groups.filter(g => /screen reader/i.test(g.title)).flatMap(g => g.checks);
+  return sr.length ? sr : s.groups.flatMap(g => g.checks);
+}
+
+/** Preselected check: the one last clicked in (if it's a choice), else the last one picked, else the first. */
+function defaultCaptureCheck(s) {
+  const options = captureChecks(s);
+  const li = savedTargetRow();
+  const clicked = li && options.find(c => String(c.index) === li.dataset.ci);
+  if (clicked) return String(clicked.index);
+  if (state.captureSlug === 'other') return 'other';
+  return String((options.find(c => c.slug === state.captureSlug) ?? options[0])?.index ?? 'other');
+}
+
+// `sr capture` adds a drafted issue when the phrase shows what's wrong:
+// “switch” on https://… → 4.1.2 `sr-name-role-value`: Switch has no accessible name: …
+const CAPTURE_DRAFT_RE = /^(.*?) → (\d+(?:\.\d+)+) `([a-z0-9-]+)`: (.+)$/;
+function parseCapture(t) {
+  const m = t.match(CAPTURE_DRAFT_RE);
+  const said = m ? m[1] : t;
+  return { said, url: said.match(/[”"] on (\S+)$/)?.[1], ...(m ? { criterion: m[2], slug: m[3], draft: m[4] } : {}) };
+}
+
+function capturedHtml(s) {
+  if (!s.captured.length) return '<div id="capturedBox" hidden></div>';
+  const base = captureChecks(s);
+  const fallback = defaultCaptureCheck(s);
+  const select = (i, cap) => {
+    // The drafted check is preselected, added to the list if it isn't a screen reader check.
+    const suggested = cap.slug && s.groups.flatMap(g => g.checks).find(c => c.slug === cap.slug);
+    const options = suggested && !base.includes(suggested) ? [suggested, ...base] : base;
+    const chosen = suggested ? String(suggested.index) : fallback;
+    return `<label class="captured-check">Goes under
+    <select class="captured-target" aria-label="Check for capture ${i + 1}">
+      ${options.map(c => `<option value="${c.index}"${String(c.index) === chosen ? ' selected' : ''}>${esc(c.ids)} ${esc(c.text)}</option>`).join('')}
+      ${doc.other ? `<option value="other"${chosen === 'other' ? ' selected' : ''}>Other issues (no check fits)</option>` : ''}
+    </select></label>`;
+  };
+  return `<section class="captured-box" id="capturedBox" aria-labelledby="capturedTitle">
+    <h3 id="capturedTitle">Captured from VoiceOver <span class="count">${s.captured.length}</span></h3>
+    <p class="muted">Pick the screen reader check each one goes under, then <strong>Add as issue</strong>: the check is marked Fail with the suggested issue (or what VoiceOver said), ready to edit.</p>
+    <ul class="captured-list">${s.captured
+      .map((t, i) => {
+        const cap = parseCapture(t);
+        return `<li data-ci2="${i}"><span class="captured-said"><q>${esc(cap.said.replace(/^[“"]|[”"]$/g, '').replace(/[”"] on (\S+)$/, ' (on $1)'))}</q>
+          ${cap.draft ? `<span class="captured-draft">Suggested (${esc(cap.criterion)}): ${esc(cap.draft)}</span>` : ''}</span>
+        <span class="captured-actions">${select(i, cap)}<button type="button" class="btn primary captured-add">Add as issue</button><button type="button" class="btn captured-dismiss">Dismiss</button></span></li>`;
+      })
+      .join('')}</ul>
+  </section>`;
+}
+
+// The check picked stays the default for the next capture, on this page and the next.
+main.addEventListener('change', e => {
+  if (!e.target.classList.contains('captured-target')) return;
+  state.captureSlug = e.target.value === 'other' ? 'other' : doc.checks[e.target.value].slug;
+});
+
+function setCaptured(s, list) {
+  s.captured = list;
+  markDirty(s.heading);
+  s.capturedBlocks.forEach(markDirty);
+}
+
+main.addEventListener('click', e => {
+  const add = e.target.closest('.captured-add');
+  const dismiss = e.target.closest('.captured-dismiss');
+  if (!add && !dismiss) return;
+  const s = doc.screens[state.current];
+  const row = e.target.closest('[data-ci2]');
+  const i = Number(row.dataset.ci2);
+  const target = row.querySelector('.captured-target')?.value ?? 'other';
+  const said = s.captured[i];
+  setCaptured(s, s.captured.filter((_, k) => k !== i));
+  $('#capturedBox').outerHTML = capturedHtml(s);
+  if (dismiss) {
+    refreshStatus();
+    ($('.captured-dismiss') ?? $('#screenTitle')).focus();
+    return;
+  }
+  const cap = parseCapture(said);
+  const text = cap.draft ? `${cap.draft}${cap.url ? ` (on ${cap.url})` : ''}` : `VoiceOver says ${cap.said}`;
+  if (target !== 'other') {
+    const c = doc.checks[target];
+    state.captureSlug = c.slug;
+    const li = main.querySelector(`.check[data-ci="${c.index}"]`);
+    addSavedIssue(c, li, { text, severity: '' });
+    li.scrollIntoView({ block: 'center' });
+  } else if (doc.other) {
+    state.captureSlug = 'other';
+    doc.other.entries.push({ item: { platforms: [s.platform], screen: isAppWide(s.name) ? '' : s.name, wcag: '', text, severity: '' } });
+    markDirty(doc.other);
+    rerenderOther();
+    refreshStatus();
+    const inputs = main.querySelectorAll('.other-items .itext');
+    inputs[inputs.length - 1]?.focus();
+  }
+});
+
+// ---------- modals on a screen ----------
+
+function modalsHtml(s) {
+  const done = s.modals.filter(x => x.done).length;
+  const noun = webOnly() ? 'page' : 'screen';
+  // "`EditUserModal` — Row Edit button": the name is the checkbox; how to open it is a hint after it.
+  const item = (x, i) => {
+    const [name, ...how] = x.name.split(' — ');
+    return `<li data-mi="${i}"><label><input type="checkbox" class="modal-done"${x.done ? ' checked' : ''}> <span class="modal-name">${renderInline(name)}</span>${how.length ? ` <span class="modal-how">${renderInline(how.join(' — '))}</span>` : ''}</label><button type="button" class="modal-remove" aria-label="Remove modal ${esc(name.replace(/`/g, ''))}">✕</button></li>`;
+  };
+  return `<section class="modals-box" id="modalsBox" aria-labelledby="modalsTitle">
+    <h3 id="modalsTitle">Modals on this ${noun}${s.modals.length ? ` <span class="count">${done} of ${s.modals.length} tested</span>` : ''}</h3>
+    <p class="muted" id="modalsHint">${s.modals.length
+      ? 'Open each one and run the checks below on it too (focus moves in, Esc closes it, focus returns to what opened it), then tick it.'
+      : `None listed for this ${noun}. They come from the navigation map and workflows (<code>npx bt-a11y context add workflows.md</code> adds them to the audit).`}</p>
+    ${s.modals.length ? `<ul class="modal-list">${s.modals.map(item).join('')}</ul>` : ''}
+    <button type="button" class="link" id="modalAddOpen" aria-expanded="false" aria-controls="modalAdd">+ Add a modal you found</button>
+    <form class="modal-add" id="modalAdd" hidden>
+      <input type="text" id="modalName" autocomplete="off" placeholder="Its name, e.g. Event editor" aria-label="Name of the modal to add">
+      <button type="submit" class="btn">Add</button>
+    </form>
+  </section>`;
+}
+
+function setModals(s, modals) {
+  s.modals = modals;
+  markDirty(s.heading);
+  s.modalBlocks.forEach(markDirty);
+  refreshStatus();
+}
+
+function rerenderModals(focusSel) {
+  const s = doc.screens[state.current];
+  $('#modalsBox').outerHTML = modalsHtml(s);
+  if (focusSel) $(focusSel)?.focus();
+}
+
+main.addEventListener('change', e => {
+  if (!e.target.classList.contains('modal-done')) return;
+  const s = doc.screens[state.current];
+  const i = Number(e.target.closest('[data-mi]').dataset.mi);
+  setModals(s, s.modals.map((x, k) => (k === i ? { ...x, done: e.target.checked } : x)));
+  const count = $('#modalsTitle .count');
+  if (count) count.textContent = `${s.modals.filter(x => x.done).length} of ${s.modals.length} tested`;
+});
+
+main.addEventListener('click', e => {
+  const open = e.target.closest('#modalAddOpen');
+  if (!open) return;
+  const form = $('#modalAdd');
+  form.hidden = !form.hidden;
+  open.setAttribute('aria-expanded', String(!form.hidden));
+  if (!form.hidden) $('#modalName').focus();
+});
+
+main.addEventListener('submit', e => {
+  if (e.target.id !== 'modalAdd') return;
+  e.preventDefault();
+  const name = $('#modalName').value.replace(/\s+/g, ' ').trim();
+  if (!name) return;
+  const s = doc.screens[state.current];
+  setModals(s, [...s.modals, { name, done: false }]);
+  rerenderModals();
+  // Keep the field open for the next one.
+  $('#modalAdd').hidden = false;
+  $('#modalAddOpen').setAttribute('aria-expanded', 'true');
+  $('#modalName').focus();
+});
+
+main.addEventListener('click', e => {
+  const btn = e.target.closest('.modal-remove');
+  if (!btn) return;
+  const s = doc.screens[state.current];
+  const i = Number(btn.closest('[data-mi]').dataset.mi);
+  setModals(s, s.modals.filter((_, k) => k !== i));
+  rerenderModals(`.modal-list [data-mi="${Math.max(0, i - 1)}"] .modal-done`);
+  if (!$('.modal-list')) $('#modalName').focus();
+});
+
+// ---------- notes for the whole audit ----------
+
+function auditNotesHtml() {
+  return `<section class="audit-notes" aria-labelledby="auditNotesTitle">
+    <h3 id="auditNotesTitle"><label for="auditNotes">Notes for every page</label></h3>
+    <p class="muted" id="auditNotesHint">Shown on every page: test accounts, what to check everywhere, reminders. Saved under “Tester notes” at the end of checklist.md. For notes about this page only, use Notes at the bottom.</p>
+    <textarea id="auditNotes" rows="3" aria-describedby="auditNotesHint">${esc(doc.notes.text)}</textarea>
+  </section>`;
+}
+
+main.addEventListener('input', e => {
+  if (e.target.id !== 'auditNotes') return;
+  doc.notes.text = e.target.value;
+  markDirty(doc.notes);
+});
+
+// ---------- console snippets ----------
+// Handy lines for testing in the browser, shown on every screen with a Copy button. Edit this list to change them.
+const SNIPPETS = [
+  { label: 'Text spacing', where: 'paste into DevTools › Elements › Styles', code: 'line-height: 1.5 !important; letter-spacing: 0.12em !important;  word-spacing: 0.16em !important;' },
+  { label: 'Font scale', where: 'console', code: "document.documentElement.style.setProperty('font-size', '200%', 'important')" },
+  { label: 'Page title', where: 'console', code: 'document.title' },
+];
+const SNIPPETS_OPEN_KEY = 'bt-a11y-checklist-snippets-open';
+
+function snippetsHtml() {
+  return `<details class="snippets" id="snippets"${localStorage.getItem(SNIPPETS_OPEN_KEY) === '1' ? ' open' : ''}>
+    <summary>Console snippets</summary>
+    <ul>${SNIPPETS.map((x, i) => `<li>
+      <div class="snippet-head"><strong id="snip${i}">${esc(x.label)}</strong> <span class="muted">${esc(x.where)}</span></div>
+      <div class="snippet-row"><code>${esc(x.code)}</code><button type="button" class="btn copy-snippet" data-snippet="${i}" aria-describedby="snip${i}">Copy</button></div>
+    </li>`).join('')}</ul>
+    <p class="sr-only" id="snippetStatus" role="status"></p>
+  </details>`;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Older browsers / blocked clipboard API: copy through a hidden textarea.
+    const ta = Object.assign(document.createElement('textarea'), { value: text });
+    ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.append(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+}
+
+main.addEventListener('click', async e => {
+  const btn = e.target.closest('.copy-snippet');
+  if (!btn) return;
+  const x = SNIPPETS[btn.dataset.snippet];
+  await copyText(x.code);
+  btn.textContent = 'Copied';
+  $('#snippetStatus').textContent = `${x.label} copied`;
+  setTimeout(() => {
+    btn.textContent = 'Copy';
+    const st = $('#snippetStatus');
+    if (st) st.textContent = '';
+  }, 1500);
+});
+
+// Stays open or closed as you move between screens.
+main.addEventListener('toggle', e => {
+  if (e.target.id === 'snippets') localStorage.setItem(SNIPPETS_OPEN_KEY, e.target.open ? '1' : '0');
+}, true);
+
+function renderScreen() {
+  const s = doc.screens[state.current];
+  const page = s.page;
+  const pos = doc.pages.indexOf(page);
+  const prev = doc.pages[pos - 1] && screenOn(doc.pages[pos - 1]);
+  const next = doc.pages[pos + 1] && screenOn(doc.pages[pos + 1]);
+  const setup = doc.setups.get(s.platform);
+  const findIt = s.meta.find(isFindIt);
+  // The screen list repeats the deep link and "reached from"; the How to get there box shows them.
+  const indexInfo = s.index?.info && findIt ? s.index.info.split(' · ').filter(p => !/^(deep link |reached from:|https?:\/\/)/.test(p)).join(' · ') : s.index?.info;
+  const info = s.index?.info ? [indexInfo].filter(Boolean) : s.meta;
+  const platforms = doc.platforms.filter(p => page.screens[p]);
+  const missing = doc.platforms.filter(p => !page.screens[p]);
+  main.innerHTML = `<article>
+    ${page.section ? `<p class="crumb eyebrow">${esc(page.section)}</p>` : ''}
+    <h2 id="screenTitle" tabindex="-1">${esc(page.name)} <span id="screenBadge">${badge(pageStatus(page))}</span></h2>
+    ${platforms.length > 1 || missing.length ? `<div class="tabs" role="tablist" aria-label="Platform">${platforms
+      .map(p => `<button type="button" class="tab" role="tab" id="tab-${p}" data-platform="${p}" aria-selected="${p === s.platform}" aria-controls="platformPanel" tabindex="${p === s.platform ? 0 : -1}">${PLATFORM_LABEL[p]} <span class="tab-badge">${badge(status(page.screens[p]))}</span></button>`)
+      .join('')}</div>` : ''}
+    <div id="platformPanel" role="tabpanel" aria-labelledby="tab-${s.platform}" tabindex="-1">
+    ${missing.length ? `<p class="muted">Not in the ${missing.map(p => PLATFORM_LABEL[p]).join(' or ')} checklist.</p>` : ''}
+    ${findItHtml(findIt)}
+    <div class="meta">${[...info, ...(s.index?.info ? s.meta.filter(l => l.startsWith('>')) : [])].filter(l => !isFindIt(l)).map(l => `<p>${renderInline(l.replace(/^>\s*/, ''))}</p>`).join('')}</div>
+    <div class="blocked-box">
+      <label><input type="checkbox" id="blockedToggle"${s.blocked ? ' checked' : ''}> Blocked: can't reach or test this screen</label>
+      <input type="text" id="blockedReason" value="${esc(s.blocked?.reason ?? '')}" placeholder="Why, e.g. needs a QR code from the clinic" aria-label="Why this screen is blocked"${s.blocked ? '' : ' hidden'}>
+    </div>
+    ${capturedHtml(s)}
+    ${modalsHtml(s)}
+    ${auditNotesHtml()}
+    ${s.added ? `<div class="added-box"><span class="muted">Added by a tester: it has the checks every scanned ${webOnly() ? 'page' : 'screen'} has.</span><button type="button" class="btn" id="removePage">Remove ${webOnly() ? 'page' : 'screen'}</button></div>` : ''}
+    ${s.index?.notes.length ? `<ul class="flags">${s.index.notes.map(n => `<li class="flag ${flagClass(n.replace(/^⚑\s*/, ''))}">${flagShape(n.replace(/^⚑\s*/, ''))}${renderInline(n)}</li>`).join('')}</ul>` : ''}
+    ${snippetsHtml()}
+    ${setup ? `<details class="setup-detail"><summary>Setup for ${PLATFORM_LABEL[s.platform]}</summary><p>${renderInline(setup)}</p></details>` : ''}
+    ${s.groups.map(groupHtml).join('')}
+    ${doc.other ? `<section class="group other" aria-labelledby="otherTitle">
+      <h3 id="otherTitle">Other issues on this screen</h3>
+      <p class="muted">Additional problems that no specific check covers. Add the WCAG criterion if you know it. Saved under “Other findings” in checklist.md.</p>
+      <div class="issues other-items">${otherItemsHtml()}</div>
+    </section>` : ''}
+    <section class="group screen-notes" aria-labelledby="notesTitle">
+      <h3 id="notesTitle"><label for="screenNotes">Notes</label></h3>
+      <p class="muted" id="notesHint">Anything worth recording about this ${webOnly() ? 'page' : 'screen'} that isn't an issue, e.g. test data used or follow-ups. Saved as “Note:” lines under the ${webOnly() ? 'page' : 'screen'} in checklist.md.</p>
+      <textarea id="screenNotes" rows="3" aria-describedby="notesHint">${esc(s.note)}</textarea>
+    </section>
+    <section class="group finish" id="finish" tabindex="-1" aria-label="Finish this screen">${finishHtml(s)}</section>
+    </div>
+    <nav class="pager" aria-label="Previous and next screen">
+      ${prev ? `<a href="#${prev.anchor}">← ${esc(prev.page.name)}</a>` : '<span></span>'}
+      ${platforms.length > 1 ? `<span class="switch">${platforms
+        .filter(p => p !== s.platform)
+        .map(p => `<button type="button" class="btn" data-switch="${p}">Same screen on ${PLATFORM_LABEL[p]}</button>`)
+        .join('')}</span>` : ''}
+      ${next ? `<a href="#${next.anchor}" id="nextScreen">${esc(next.page.name)} →</a>` : '<span></span>'}
+    </nav>
+  </article>`;
+}
+
+// ---------- editing ----------
+
+function markDirty(block) {
+  block.dirty = true;
+  // Any edit in the GUI counts as reviewing a check the scan pre-filled, or taking over a measured one.
+  if (block.type === 'check') {
+    block.unreviewed = false;
+    block.measured = '';
+  }
+  scheduleSave();
+}
+
+function updateRow(li, c) {
+  li.dataset.mark = c.mark;
+  li.querySelectorAll('.mark').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mark === c.mark)));
+  li.querySelector('.unreviewed')?.remove();
+  li.querySelector('.measured')?.remove();
+  const box = li.querySelector('.issues');
+  box.innerHTML = issuesHtml(c);
+  box.hidden = !showIssues(c);
+}
+
+function setMark(c, mark, li) {
+  // Un-failing one screen ends fail-all for this check: the others keep their fail.
+  if (mark !== '!') failAllSnapshots.delete(failAllKey(c));
+  c.mark = mark;
+  if (mark === '!' && !c.issues.length) c.issues.push({ text: '', severity: '' });
+  if (mark !== '!') c.issues = c.issues.filter(i => i.text || i.severity);
+  markDirty(c);
+  updateRow(li, c);
+  refreshStatus();
+}
+
+const rows = () => [...main.querySelectorAll('.check')];
+
+function focusRow(li) {
+  if (!li) return;
+  const btn = li.querySelector('.mark[aria-pressed="true"]') ?? li.querySelector('.mark');
+  btn.focus();
+  li.scrollIntoView({ block: 'nearest' });
+}
+
+/** Focus the next open check after the one last focused, wrapping to the top. */
+function goToNextOpen() {
+  const open = openRows();
+  if (!open.length) return;
+  const all = rows();
+  const from = all.indexOf(state.lastRow);
+  const li = open.find(r => all.indexOf(r) > from) ?? open[0];
+  focusRow(li);
+  li.scrollIntoView({ block: 'center' });
+  li.classList.remove('jumped');
+  void li.offsetWidth;
+  li.classList.add('jumped');
+}
+
+function nextRow(li, step = 1) {
+  const all = rows();
+  const i = li ? all.indexOf(li) : -1;
+  return all[i + step];
+}
+
+// Remembered so "Go to next to-do" continues from where you were, even after clicking the button.
+main.addEventListener('focusin', e => {
+  const li = e.target.closest('.check');
+  if (!li) return;
+  state.lastRow = li;
+  // A screen reader check clicked in becomes the preselected one for captures.
+  const s = doc.screens[state.current];
+  const c = doc.checks[li.dataset.ci];
+  if (captureChecks(s).includes(c)) main.querySelectorAll('.captured-target').forEach(sel => (sel.value = String(c.index)));
+});
+
+function rerenderOther() {
+  main.querySelector('.other-items').innerHTML = otherItemsHtml();
+}
+
+function selectTab(platform) {
+  const s = doc.screens[state.current].page.screens[platform];
+  if (!s) return;
+  state.platform = platform;
+  state.focusTab = true;
+  if (location.hash === `#${s.anchor}`) goToHash();
+  else location.hash = s.anchor;
+}
+
+main.addEventListener('click', e => {
+  const tab = e.target.closest('.tab');
+  if (tab && tab.getAttribute('aria-selected') !== 'true') selectTab(tab.dataset.platform);
+  // The bottom-of-page shortcut lands at the top of the other platform's tab.
+  const sw = e.target.closest('[data-switch]');
+  if (sw) selectTab(sw.dataset.switch);
+});
+
+main.addEventListener('keydown', e => {
+  const tab = e.target.closest?.('.tab');
+  if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const tabs = [...main.querySelectorAll('.tab')];
+  const i = tabs.indexOf(tab);
+  const to = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  selectTab(tabs[to].dataset.platform);
+});
+
+main.addEventListener('click', e => {
+  const t = e.target;
+  const markBtn = t.closest('.mark');
+  if (markBtn) {
+    const li = markBtn.closest('.check');
+    const c = doc.checks[li.dataset.ci];
+    // Fail on a scan pre-fill confirms it rather than clearing it.
+    const mark = c.mark === markBtn.dataset.mark && !c.unreviewed ? ' ' : markBtn.dataset.mark;
+    setMark(c, mark, li);
+    if (mark === '!') li.querySelector('.itext')?.focus();
+    else li.querySelector(`.mark[data-mark="${markBtn.dataset.mark}"]`).focus();
+    return;
+  }
+  if (t.closest('#nextOpen')) {
+    goToNextOpen();
+    return;
+  }
+  if (t.closest('#passRest')) {
+    for (const c of unanswered(doc.screens[state.current])) {
+      c.mark = 'x';
+      markDirty(c);
+      updateRow(main.querySelector(`.check[data-ci="${c.index}"]`), c);
+    }
+    refreshStatus();
+    ($('#nextScreen') ?? $('#finish')).focus();
+    return;
+  }
+  const bulk = t.closest('[data-bulk]');
+  if (bulk) {
+    bulk.closest('.group').querySelectorAll('.check').forEach(li => {
+      const c = doc.checks[li.dataset.ci];
+      if (!['x', '!', '-'].includes(c.mark)) setMark(c, bulk.dataset.bulk, li);
+    });
+    return;
+  }
+  if (t.closest('.add-issue')) {
+    const li = t.closest('.check');
+    const c = doc.checks[li.dataset.ci];
+    const linked = failAllOn(c);
+    c.issues.push({ text: '', severity: '' });
+    if (linked) siblings(c).forEach(x => copyFail(c, x));
+    updateRow(li, c);
+    const inputs = li.querySelectorAll('.itext');
+    inputs[inputs.length - 1]?.focus();
+    return;
+  }
+  if (t.closest('.add-other')) {
+    const s = doc.screens[state.current];
+    doc.other.entries.push({ item: { platforms: [s.platform], screen: isAppWide(s.name) ? '' : s.name, wcag: '', text: '', severity: '' } });
+    rerenderOther();
+    const inputs = main.querySelectorAll('.other-items .itext');
+    inputs[inputs.length - 1]?.focus();
+    return;
+  }
+  const remove = t.closest('.remove');
+  if (remove) {
+    const row = remove.closest('.issue');
+    const k = Number(row.dataset.ii);
+    const li = remove.closest('.check');
+    let scope;
+    if (li) {
+      const c = doc.checks[li.dataset.ci];
+      const linked = failAllOn(c);
+      c.issues.splice(k, 1);
+      markDirty(c);
+      if (linked) siblings(c).forEach(x => copyFail(c, x));
+      updateRow(li, c);
+      scope = li;
+    } else {
+      doc.other.entries.splice(Number(row.dataset.ei), 1);
+      markDirty(doc.other);
+      rerenderOther();
+      scope = main.querySelector('.other-items');
+    }
+    refreshStatus();
+    (scope.querySelectorAll('.itext')[Math.max(0, k - 1)] ?? scope.querySelector('.add-issue, .add-other') ?? scope.querySelector('.mark'))?.focus();
+  }
+});
+
+function setBlocked(s, blocked) {
+  s.blocked = blocked;
+  markDirty(s.heading);
+  if (s.blockedBlock) markDirty(s.blockedBlock);
+  refreshStatus();
+}
+
+main.addEventListener('change', e => {
+  if (e.target.classList.contains('fail-all-box')) {
+    const c = doc.checks[e.target.closest('.check').dataset.ci];
+    setFailAll(c, e.target.checked);
+    return;
+  }
+  if (e.target.id !== 'blockedToggle') return;
+  const s = doc.screens[state.current];
+  const reason = $('#blockedReason');
+  setBlocked(s, e.target.checked ? { reason: reason.value } : null);
+  reason.hidden = !e.target.checked;
+  if (e.target.checked) reason.focus();
+});
+
+main.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'blockedReason') {
+    setBlocked(doc.screens[state.current], { reason: t.value });
+    return;
+  }
+  if (t.id === 'screenNotes') {
+    const s = doc.screens[state.current];
+    s.note = t.value;
+    markDirty(s.heading);
+    s.noteBlocks.forEach(markDirty);
+    return;
+  }
+  const field = t.dataset.field;
+  if (!field) return;
+  const row = t.closest('.issue');
+  const li = t.closest('.check');
+  if (li) {
+    const c = doc.checks[li.dataset.ci];
+    const linked = failAllOn(c);
+    const issue = c.issues[Number(row.dataset.ii)];
+    setIssueField(issue, field, t.value);
+    // A saved issue's component fills in an empty description (and its severity).
+    const saved = field === 'component' && !issue.text.trim() && savedFor(t.value);
+    if (saved) {
+      issue.text = saved.text;
+      if (saved.severity) issue.severity = saved.severity;
+      row.querySelector('.itext').value = saved.text;
+      row.querySelector('select[data-field="severity"]').value = saved.severity || 'low';
+    }
+    markDirty(c);
+    // With "Fails on every screen" ticked, edits go to every screen.
+    if (linked) siblings(c).forEach(x => copyFail(c, x));
+  } else {
+    setIssueField(doc.other.entries[Number(row.dataset.ei)].item, field, t.value);
+    markDirty(doc.other);
+    refreshStatus();
+  }
+  if (field === 'component') refreshComponents();
+});
+
+document.addEventListener('keydown', e => {
+  if (!doc || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('dialog[open]')) return;
+  const t = e.target;
+  const li = t.closest?.('.check');
+  if (t.matches('input, textarea, select')) {
+    if (!li) return;
+    if (e.key === 'Escape') focusRow(li);
+    if (e.key === 'Enter' && t.matches('input')) {
+      e.preventDefault();
+      focusRow(nextRow(li) ?? li);
+    }
+    return;
+  }
+  const key = e.key.toLowerCase();
+  if (key === '?') {
+    $('#helpDialog').showModal();
+    return;
+  }
+  if (key === ']' || key === '[') {
+    const page = doc.pages[doc.pages.indexOf(doc.screens[state.current].page) + (key === ']' ? 1 : -1)];
+    if (page) location.hash = screenOn(page).anchor;
+    return;
+  }
+  if (key === 'g') {
+    e.preventDefault();
+    goToNextOpen();
+    return;
+  }
+  if (key === 'j' || key === 'k') {
+    e.preventDefault();
+    focusRow(nextRow(li, key === 'j' ? 1 : -1) ?? (li ? null : rows()[0]));
+    return;
+  }
+  if (!li) return;
+  const c = doc.checks[li.dataset.ci];
+  if (key === 'u') {
+    setMark(c, ' ', li);
+    focusRow(li);
+    return;
+  }
+  const m = MARKS.find(x => x.key === key);
+  if (!m) return;
+  e.preventDefault();
+  setMark(c, m.mark, li);
+  if (m.mark === '!') li.querySelector('.itext')?.focus();
+  else focusRow(nextRow(li) ?? li);
+});
+
+// ---------- navigation ----------
+
+function goToHash() {
+  if (!doc) return;
+  const anchor = decodeURIComponent(location.hash.slice(1));
+  const i = doc.screens.findIndex(s => s.anchor === anchor);
+  if (i < 0) {
+    location.replace(`#${doc.screens[state.current].anchor}`);
+    return;
+  }
+  state.current = i;
+  state.platform = doc.screens[i].platform;
+  localStorage.setItem(LAST_SCREEN_PREFIX + scoped(state.fileName), anchor);
+  renderScreen();
+  renderSidebar();
+  revealCurrentInSidebar();
+  main.scrollTop = 0;
+  if (restoreView(anchor)) {
+    state.focusTab = false;
+    return;
+  }
+  // Switching tabs keeps focus on the tab; going to a screen moves it to the title.
+  if (state.focusTab) $(`#tab-${state.platform}`)?.focus();
+  else $('#screenTitle').focus({ preventScroll: true });
+  state.focusTab = false;
+}
+window.addEventListener('hashchange', goToHash);
+
+/** Scroll the sidebar (only the sidebar, not the page) so the current screen is in view. */
+function revealCurrentInSidebar() {
+  const bar = $('#sidebar');
+  const link = bar.querySelector('[aria-current="page"]');
+  if (!link) return;
+  const box = bar.getBoundingClientRect();
+  const r = link.getBoundingClientRect();
+  if (r.top >= box.top && r.bottom <= box.bottom) return;
+  bar.scrollTop += r.top + r.height / 2 - (box.top + box.bottom) / 2;
+}
+
+// Scroll position and focus survive a page reload (e.g. Live Server reacting to the file write).
+const VIEW_KEY = 'bt-a11y-checklist:view';
+const focusables = () => [...main.querySelectorAll('input, select, textarea, button, [tabindex]')];
+
+window.addEventListener('pagehide', () => {
+  if (!doc) return;
+  const el = document.activeElement;
+  const view = {
+    file: state.fileName,
+    anchor: doc.screens[state.current].anchor,
+    top: main.scrollTop,
+    focus: main.contains(el) ? focusables().indexOf(el) : -1,
+    caret: typeof el?.selectionStart === 'number' ? el.selectionStart : null,
+  };
+  sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+});
+
+function restoreView(anchor) {
+  let view;
+  try {
+    view = JSON.parse(sessionStorage.getItem(VIEW_KEY));
+  } catch {}
+  sessionStorage.removeItem(VIEW_KEY);
+  if (!view || view.file !== state.fileName || view.anchor !== anchor) return false;
+  main.scrollTop = view.top;
+  const el = view.focus >= 0 && focusables()[view.focus];
+  if (el) {
+    el.focus({ preventScroll: true });
+    if (view.caret !== null && el.setSelectionRange) el.setSelectionRange(view.caret, view.caret);
+  } else $('#screenTitle').focus({ preventScroll: true });
+  return true;
+}
+
+$('#filter').addEventListener('input', renderSidebar);
+$('#hideDone').addEventListener('change', renderSidebar);
+
+// ---------- files & saving ----------
+
+function setStatus(text, warn = false) {
+  const el = $('#saveStatus');
+  el.textContent = text;
+  el.classList.toggle('warn', warn);
+}
+
+// A copy of the current text lives in localStorage so a page reload (e.g. VS Code Live Server
+// reacting to the file write) restores the work without reopening the file.
+function readSession(name) {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_PREFIX + scoped(name)));
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(onDisk) {
+  try {
+    localStorage.setItem(
+      SESSION_PREFIX + scoped(state.fileName),
+      JSON.stringify({ text: serialize(doc), savedAt: Date.now(), lastModified: state.lastModified, onDisk })
+    );
+    localStorage.setItem(LAST_FILE_KEY, state.fileName);
+  } catch {
+    setStatus('Browser storage is full. Download the .md to keep your work.', true);
+  }
+}
+
+function scheduleSave() {
+  writeSession(false);
+  if (state.pendingHandle) {
+    setStatus('Not saved to the file yet: click “Allow saving to file”', true);
+    return;
+  }
+  if (!state.handle) {
+    setStatus('Saved in this browser · Download .md to update the file');
+    return;
+  }
+  if (state.conflict) return;
+  state.unsaved = true;
+  setStatus('Saving…');
+  clearTimeout(state.saveTimer);
+  state.saveTimer = setTimeout(writeToFile, 500);
+}
+
+async function writeToFile({ force = false } = {}) {
+  if (state.saving) {
+    state.saveTimer = setTimeout(writeToFile, 300);
+    return;
+  }
+  state.saving = true;
+  try {
+    const before = await state.handle.getFile();
+    if (!force && before.lastModified !== state.lastModified) {
+      state.conflict = true;
+      setStatus('File changed on disk. Not saved.', true);
+      $('#conflictDialog').showModal();
+      return;
+    }
+    lastWriteAt = Date.now();
+    const w = await state.handle.createWritable();
+    await w.write(serialize(doc));
+    await w.close();
+    lastWriteAt = Date.now();
+    state.lastModified = (await state.handle.getFile()).lastModified;
+    state.conflict = false;
+    state.unsaved = false;
+    writeSession(true);
+    setStatus(`Saved to file ${new Date().toLocaleTimeString()}`);
+  } catch (err) {
+    setStatus(`Couldn't write the file (${err.message}). Your work is kept in this browser.`, true);
+  } finally {
+    state.saving = false;
+  }
+}
+
+$('#conflictOverwrite').addEventListener('click', async () => {
+  $('#conflictDialog').close();
+  await writeToFile({ force: true });
+});
+$('#conflictReload').addEventListener('click', async () => {
+  $('#conflictDialog').close();
+  state.conflict = false;
+  const f = await state.handle.getFile();
+  state.lastModified = f.lastModified;
+  loadText(await f.text(), f.name, { source: 'disk' });
+});
+
+// Picks up changes made to the file outside this page, like a VoiceOver capture (bt-a11y sr capture),
+// while you're in another window, or as you come back. Never while edits here are waiting to be saved:
+// saving then shows the "file changed" dialog as before.
+async function reloadIfChanged() {
+  if (!doc || !state.handle || state.saving || state.conflict || state.unsaved) return;
+  let f;
+  try {
+    f = await state.handle.getFile();
+  } catch {
+    return;
+  }
+  if (f.lastModified === state.lastModified || state.unsaved) return;
+  state.lastModified = f.lastModified;
+  const before = doc.screens.reduce((n, s) => n + s.captured.length, 0);
+  loadText(await f.text(), f.name, { source: 'disk' });
+  const added = doc.screens.reduce((n, s) => n + s.captured.length, 0) - before;
+  setStatus(added > 0 ? `${added} new VoiceOver capture${added === 1 ? '' : 's'}` : 'Updated from the file');
+}
+setInterval(() => {
+  if (!document.hasFocus()) reloadIfChanged();
+}, 2000);
+window.addEventListener('focus', reloadIfChanged);
+
+/**
+ * source: 'open' asks before discarding unsaved browser work, 'disk' takes the file as is,
+ * 'session' restores the browser copy after a reload.
+ */
+function loadText(text, name, { source = 'open' } = {}) {
+  let parsed = parseDoc(text);
+  if (!parsed.screens.length) {
+    alert(`${name} doesn't look like a bt-a11y checklist: it has no "# iOS", "# Android", or "# Website" part with screens.`);
+    return false;
+  }
+  state.fileName = name;
+  const session = source === 'open' ? readSession(name) : null;
+  let restored = false;
+  if (session && !session.onDisk && session.text !== text) {
+    const saved = parseDoc(session.text);
+    const diff = answerDiff(saved, parsed);
+    // Ask only when the browser copy is for this same checklist and actually has different answers.
+    // A copy left "unsaved" by a reload mid-save, or from another project's checklist.md, is dropped.
+    if (diff.changed && diff.sameTitle && saved.screens.length) {
+      const when = new Date(session.savedAt).toLocaleString();
+      const fileNewer = state.lastModified > session.savedAt;
+      restored = confirm(
+        `This browser has a copy of ${name} from ${when} that wasn't saved to the file.\n\n` +
+          `It differs from the file on ${diff.changed} answer${diff.changed === 1 ? '' : 's'} ` +
+          `(browser copy: ${diff.answeredA} checks answered · file: ${diff.answeredB}).` +
+          (fileNewer ? `\nThe file was changed after that, on ${new Date(state.lastModified).toLocaleString()}.` : '') +
+          `\n\nOK: use the browser copy (it's then saved to the file).\nCancel: use the file and discard the browser copy.`
+      );
+      if (restored) parsed = saved;
+    }
+  }
+  doc = parsed;
+  document.title = `${doc.title || name} · checklist`;
+  $('#docTitle').textContent = `· ${name}`;
+  ['#sidebar', '#progress', '#downloadBtn'].forEach(s => ($(s).hidden = false));
+  const noun = webOnly() ? 'pages' : 'screens';
+  $('#filter').placeholder = $('#filter').ariaLabel = `Filter ${noun}`;
+  $('#hideDone').nextSibling.textContent = ` Hide finished ${noun}`;
+  $('#addPageBtn').textContent = `+ Add ${noun.slice(0, -1)}`;
+  $('#addPageTitle').textContent = `Add a ${noun.slice(0, -1)}`;
+  $('#sharedBtn').hidden = false;
+  $('#savedBtn').hidden = false;
+  refreshSavedCount();
+  $('#sharedSection').hidden = !doc.sharedRows.length;
+  $('#sharedTable').innerHTML = doc.sharedRows.length
+    ? `<table><thead><tr><th>Component</th><th>Used on</th><th>Scan found</th><th>WCAG</th></tr></thead><tbody>${doc.sharedRows
+        .map(r => `<tr>${r.map(c => `<td>${renderInline(c).replace(/&lt;br&gt;/g, '<br>')}</td>`).join('')}</tr>`)
+        .join('')}</tbody></table>`
+    : '';
+  const last = localStorage.getItem(LAST_SCREEN_PREFIX + scoped(name));
+  const fromHash = decodeURIComponent(location.hash.slice(1));
+  const start = [fromHash, last].map(a => doc.screens.findIndex(s => s.anchor === a)).find(i => i >= 0) ?? 0;
+  state.current = start;
+  state.platform = doc.screens[start].platform;
+  doc.pages = buildPages(doc);
+  state.tally = componentTally();
+  renderProgress();
+  if (location.hash === `#${doc.screens[start].anchor}`) goToHash();
+  else location.hash = doc.screens[start].anchor;
+
+  if (restored) scheduleSave();
+  else if (source === 'session') {
+    localStorage.setItem(LAST_FILE_KEY, name);
+    if (state.pendingHandle) setStatus('Restored · click “Allow saving to file” to keep saving to it', true);
+    else setStatus('Restored from this browser · Download .md to update the file');
+  } else {
+    writeSession(true);
+    if (state.handle) setStatus('Saving to file as you go');
+    else if (state.pendingHandle) setStatus('Read-only: click “Allow saving to file”', true);
+    else setStatus('Saved in this browser · Download .md to update the file');
+  }
+  return true;
+}
+
+// Remembered file handles (IndexedDB) let Chrome/Edge reopen the same file after a reload.
+function idb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('bt-a11y-checklist', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('kv');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbGet(key) {
+  const db = await idb();
+  return new Promise(resolve => {
+    const req = db.transaction('kv').objectStore('kv').get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(undefined);
+  });
+}
+async function idbSet(key, value) {
+  const db = await idb();
+  db.transaction('kv', 'readwrite').objectStore('kv').put(value, key);
+}
+
+async function rememberHandle(handle) {
+  try {
+    const handles = (await idbGet('handles')) ?? {};
+    handles[scoped(handle.name)] = handle;
+    await idbSet('handles', handles);
+  } catch {}
+}
+
+async function loadFromHandle(handle) {
+  let perm = await handle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+  if (perm !== 'granted') perm = await handle.requestPermission({ mode: 'readwrite' }).catch(() => 'prompt');
+  const file = await handle.getFile();
+  state.handle = perm === 'granted' ? handle : null;
+  state.pendingHandle = perm === 'granted' ? null : handle;
+  state.lastModified = file.lastModified;
+  $('#enableWriteBtn').hidden = perm === 'granted';
+  rememberHandle(handle);
+  loadText(await file.text(), file.name);
+}
+
+$('#enableWriteBtn').addEventListener('click', async () => {
+  const h = state.pendingHandle;
+  if (!h) return;
+  if ((await h.requestPermission({ mode: 'readwrite' }).catch(() => 'denied')) !== 'granted') return;
+  state.handle = h;
+  state.pendingHandle = null;
+  $('#enableWriteBtn').hidden = true;
+  const f = await h.getFile();
+  const onDisk = await f.text();
+  if (onDisk === serialize(doc)) {
+    state.lastModified = f.lastModified;
+    writeSession(true);
+    setStatus('Saving to file as you go');
+    return;
+  }
+  if (f.lastModified !== state.lastModified) {
+    state.conflict = true;
+    $('#conflictDialog').showModal();
+    return;
+  }
+  await writeToFile();
+});
+
+async function openPicker() {
+  if (!window.showOpenFilePicker) {
+    $('#fileInput').click();
+    return;
+  }
+  try {
+    const [handle] = await showOpenFilePicker({
+      id: 'bt-a11y-checklist',
+      types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }],
+    });
+    await loadFromHandle(handle);
+  } catch (err) {
+    if (err.name !== 'AbortError') alert(err.message);
+  }
+}
+$('#openBtn').addEventListener('click', openPicker);
+$('#welcomeOpenBtn').addEventListener('click', openPicker);
+
+$('#fileInput').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  state.handle = state.pendingHandle = null;
+  state.lastModified = file.lastModified;
+  $('#enableWriteBtn').hidden = true;
+  loadText(await file.text(), file.name);
+  e.target.value = '';
+});
+
+$('#downloadBtn').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([serialize(doc)], { type: 'text/markdown' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: state.fileName });
+  a.click();
+  URL.revokeObjectURL(url);
+  setStatus(`Downloaded ${state.fileName}. Move it into a11y-audit/ to replace the old one.`);
+});
+
+// ---------- saved issues ----------
+// Issues a tester expects to log on several screens (e.g. a reused component), kept in this browser per audit.
+const SAVED_KEY = scoped('bt-a11y-checklist-saved-issues');
+const loadSaved = () => {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_KEY) ?? '[]');
+  } catch {
+    return [];
+  }
+};
+const storeSaved = list => localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+const savedFor = component => (component.trim() ? loadSaved().find(x => x.component && compKey(x.component) === compKey(component)) : undefined);
+
+function refreshSavedCount() {
+  const n = loadSaved().length;
+  $('#savedBtn').textContent = n ? `Saved issues (${n})` : 'Saved issues';
+}
+
+/** The check the tester was last on, if it's on the screen shown. */
+const savedTargetRow = () => (state.lastRow && main.contains(state.lastRow) ? state.lastRow : null);
+
+function renderSaved() {
+  const list = loadSaved();
+  const li = savedTargetRow();
+  const c = li && doc.checks[li.dataset.ci];
+  $('#savedTarget').innerHTML = c
+    ? `Adding to <strong>${esc(c.ids)} ${esc(c.text)}</strong> on ${esc(c.screen.page?.name ?? c.screen.name)} (${PLATFORM_LABEL[c.screen.platform]}).`
+    : '<span class="muted">To add one to a check, click in that check first, then open Saved issues.</span>';
+  $('#savedList').innerHTML = list.length
+    ? `<ul class="saved-list">${list
+        .map((x, i) => `<li data-si="${i}">
+          <div class="saved-text">${x.component ? `<code>${esc(x.component)}</code> ` : ''}${esc(x.text)} ${sevTag(x.severity || 'low')}</div>
+          <div class="saved-actions">
+            ${c ? `<button type="button" class="btn primary saved-use">Add to check</button>` : ''}
+            <button type="button" class="btn saved-copy">Copy</button>
+            <button type="button" class="btn saved-delete" aria-label="Delete saved issue ${i + 1}">Delete</button>
+          </div>
+        </li>`)
+        .join('')}</ul>`
+    : '<p class="muted">Nothing saved yet.</p>';
+}
+
+$('#savedSev').innerHTML = SEVERITIES.map(s => `<option value="${s}"${s === 'low' ? ' selected' : ''}>${cap(s)}</option>`).join('');
+
+$('#savedBtn').addEventListener('click', () => {
+  renderSaved();
+  $('#savedError').textContent = '';
+  $('#savedDialog').showModal();
+});
+
+$('#savedForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const component = $('#savedComp').value.replace(/`/g, '').trim();
+  const text = $('#savedText').value.replace(/\s+/g, ' ').trim();
+  if (!text) {
+    $('#savedError').textContent = 'Write a description.';
+    $('#savedText').focus();
+    return;
+  }
+  const list = loadSaved().filter(x => !(component && x.component && compKey(x.component) === compKey(component)));
+  list.push({ component, text, severity: $('#savedSev').value });
+  storeSaved(list);
+  $('#savedComp').value = $('#savedText').value = '';
+  $('#savedSev').value = 'low';
+  $('#savedError').textContent = '';
+  renderSaved();
+  refreshSavedCount();
+  refreshComponents();
+  $('#savedComp').focus();
+});
+
+$('#savedList').addEventListener('click', async e => {
+  const row = e.target.closest('[data-si]');
+  if (!row) return;
+  const list = loadSaved();
+  const x = list[row.dataset.si];
+  if (e.target.closest('.saved-delete')) {
+    list.splice(Number(row.dataset.si), 1);
+    storeSaved(list);
+    renderSaved();
+    refreshSavedCount();
+    ($('#savedList .saved-delete') ?? $('#savedComp')).focus();
+  } else if (e.target.closest('.saved-copy')) {
+    await copyText(x.component ? `${x.component} — ${x.text}` : x.text);
+    e.target.textContent = 'Copied';
+    setTimeout(() => (e.target.textContent = 'Copy'), 1500);
+  } else if (e.target.closest('.saved-use')) {
+    const li = savedTargetRow();
+    if (!li) return;
+    $('#savedDialog').close();
+    addSavedIssue(doc.checks[li.dataset.ci], li, x);
+  }
+});
+
+/** Fail the check (if it isn't already) and put the saved issue in its first empty issue, or a new one. */
+function addSavedIssue(c, li, x) {
+  const linked = failAllOn(c);
+  if (c.mark !== '!') setMark(c, '!', li);
+  let k = c.issues.findIndex(i => !i.text.trim() && !i.component?.trim());
+  if (k < 0) k = c.issues.push({ text: '', severity: '' }) - 1;
+  c.issues[k] = { text: x.text, severity: x.severity || '', ...(x.component ? { component: x.component } : {}) };
+  markDirty(c);
+  if (linked) siblings(c).forEach(o => copyFail(c, o));
+  updateRow(li, c);
+  refreshStatus();
+  li.querySelectorAll('.itext')[k]?.focus();
+}
+
+// ---------- adding and removing screens ----------
+
+/** Swap in edited checklist text (added or removed screen), save it, and go to `anchor`'s screen. */
+function replaceDoc(text, pick) {
+  const parsed = parseDoc(text);
+  parsed.pages = buildPages(parsed);
+  doc = parsed;
+  state.tally = componentTally();
+  scheduleSave();
+  renderProgress();
+  const target = doc.screens.find(pick) ?? doc.screens[Math.min(state.current, doc.screens.length - 1)];
+  state.current = doc.screens.indexOf(target);
+  if (location.hash === `#${target.anchor}`) goToHash();
+  else location.hash = target.anchor;
+}
+
+// Mobile screens are added on every app platform; a web page only to the website.
+const addPlatforms = () => (state.platform === 'web' ? ['web'] : doc.platforms.filter(p => p !== 'web'));
+
+$('#addPageBtn').addEventListener('click', () => {
+  $('#addPagePlatforms').textContent = addPlatforms().map(p => PLATFORM_LABEL[p]).join(' and ');
+  $('#addPageName').value = '';
+  $('#addPageError').textContent = '';
+  $('#addPageDialog').showModal();
+  $('#addPageName').focus();
+});
+
+$('#addPageForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const platforms = addPlatforms();
+  const res = addPage(serialize(doc), $('#addPageName').value, platforms);
+  if (res.error) {
+    $('#addPageError').textContent = res.error;
+    $('#addPageName').focus();
+    return;
+  }
+  $('#addPageDialog').close();
+  replaceDoc(res.text, s => s.platform === (platforms.includes(state.platform) ? state.platform : platforms[0]) && sameName(s.name, res.name));
+});
+
+main.addEventListener('click', e => {
+  if (!e.target.closest('#removePage')) return;
+  const page = doc.screens[state.current].page;
+  const answered = Object.values(page.screens).some(s => s.note.trim() || s.groups.some(g => g.checks.some(c => c.mark !== ' ')));
+  if (!confirm(`Remove “${page.name}” from every platform${answered ? ', with the answers you gave on it' : ''}?`)) return;
+  const pos = doc.pages.indexOf(page);
+  const neighbour = doc.pages[pos - 1] ?? doc.pages[pos + 1];
+  const keep = neighbour && screenOn(neighbour);
+  replaceDoc(removePage(serialize(doc), page.name), s => keep && s.platform === keep.platform && s.name === keep.name);
+});
+
+$('#helpBtn').addEventListener('click', () => $('#helpDialog').showModal());
+$('#sharedBtn').addEventListener('click', () => $('#sharedDialog').showModal());
+document.querySelectorAll('dialog [data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+
+const welcome = $('#welcome');
+document.addEventListener('dragover', e => {
+  e.preventDefault();
+  welcome?.classList.add('drag');
+});
+document.addEventListener('dragleave', () => welcome?.classList.remove('drag'));
+document.addEventListener('drop', async e => {
+  e.preventDefault();
+  welcome?.classList.remove('drag');
+  const item = [...e.dataTransfer.items].find(i => i.kind === 'file');
+  if (!item) return;
+  const handle = item.getAsFileSystemHandle ? await item.getAsFileSystemHandle() : null;
+  if (handle?.kind === 'file') {
+    await loadFromHandle(handle);
+    return;
+  }
+  const file = item.getAsFile();
+  state.handle = state.pendingHandle = null;
+  state.lastModified = file.lastModified;
+  loadText(await file.text(), file.name);
+});
+
+(async function restore() {
+  let handles = {};
+  try {
+    handles = (await idbGet('handles')) ?? {};
+  } catch {}
+  // A file was opened while this was loading: don't replace it with the last one.
+  if (doc) return;
+
+  const recent = $('#recent');
+  // Only this audit folder's files: another project's checklist.md has the same name.
+  const mine = Object.keys(handles).filter(key => !AUDIT_ID || key.startsWith(`${AUDIT_ID}|`));
+  recent.innerHTML = mine
+    .map(key => {
+      const label = AUDIT_ID ? key.slice(AUDIT_ID.length + 1) : key;
+      return `<button type="button" class="btn" data-reopen="${esc(key)}">Reopen ${esc(label)}</button>`;
+    })
+    .join('');
+  recent.addEventListener('click', e => {
+    const b = e.target.closest('[data-reopen]');
+    if (b) loadFromHandle(handles[b.dataset.reopen]).catch(err => alert(err.message));
+  });
+
+  const name = localStorage.getItem(LAST_FILE_KEY);
+  if (!name) return;
+  const handle = handles[scoped(name)];
+  const perm = handle ? await handle.queryPermission({ mode: 'readwrite' }).catch(() => 'prompt') : null;
+  if (perm === 'granted') {
+    try {
+      await loadFromHandle(handle);
+      return;
+    } catch {}
+  }
+  const session = readSession(name);
+  if (!session) return;
+  state.handle = null;
+  state.pendingHandle = handle ?? null;
+  state.lastModified = session.lastModified ?? 0;
+  $('#enableWriteBtn').hidden = !handle;
+  loadText(session.text, name, { source: 'session' });
+})();
+</script>
+</body>
+</html>

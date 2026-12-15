@@ -114,6 +114,13 @@ export interface Finding {
   source?: string;
   /** What a tester recorded about it for the report (checklist "Step:", "Role:", … lines). */
   details?: FindingDetails;
+  /**
+   * The unique issue this finding belongs to (see issues.ts). Set once the audit's findings are
+   * grouped, so later edits (a new title) don't move it to another issue.
+   */
+  issueKey?: string;
+  /** The F-ID this finding had before finding-edits.json merged it into another issue ("duplicateOf"). */
+  mergedFrom?: string;
 }
 
 /** The per-finding record fields testers fill in, as checklist lines under an issue ("    Role: Patient"). */

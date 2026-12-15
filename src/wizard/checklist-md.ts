@@ -24,6 +24,7 @@
  * The parser also reads the earlier screen-first layout ("## Screen: Login" with
  * "- [x] iOS" lines), so older files keep their answers when regenerated.
  */
+import type { FindingEdits } from "../issues.js";
 import {
   checklistFor,
   howToFor,
@@ -680,6 +681,10 @@ export interface ParsedChecklist {
   /** Raw text of the "Other findings" section below the instructions, kept on regenerate. */
   otherRaw: string;
   warnings: string[];
+  /** finding-edits.json, keyed by F-ID (loadChecklist reads it; parseChecklist leaves it empty). */
+  edits?: FindingEdits;
+  /** Screens listed in report-info.json exclusions (Legacy, feature flag off…): out of scope, so their rows and marks are dropped. */
+  excludedScreens?: string[];
 }
 
 export function emptyChecklist(): ParsedChecklist {

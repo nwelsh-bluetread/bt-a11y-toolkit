@@ -3,12 +3,18 @@
  * from the `npx bt-a11y` menu once there are findings. It builds its own client PDF.
  *
  * The unit of work is a unique issue: one finding group in the PDF (one F-ID).
- * Each one is estimated from its fix type, counting repeats once:
+ * Each one is sized in story points on BlueTread's scale (FIX_SIZES), and the
+ * points turn into hours (POINT_HOURS), counting repeats once:
  *
- *   first fix      working out the fix and making it once            FIX_TYPES[type].first
- *   other places   each other code location / element / page to change FIX_TYPES[type].each
+ *   first fix      the size's points, as hours, including its retest   FIX_SIZES[size].first
+ *   other places   each other code location / element / page to change FIX_SIZES[size].each
  *   repeats        each other screen it showed up on, already fixed     VERIFY_EACH (a check only)
- *   QA / retest    a share of the above                                  qaPercent
+ *   QA / retest    an optional extra share (0 by default: points include retesting)  qaPercent
+ *
+ * Disabled features (orientation lock, font scaling, zoom) and color contrast are
+ * fixed once for the whole app and then the whole app is retested, so their hours
+ * are charged once and shared by every issue of that kind. The fix type only
+ * groups issues into themed sprints; it doesn't set the hours.
  *
  * A shared component used on 30 screens is one place to change plus 29
  * repeats to check, not 30 fixes. Hours are a range (low–high); sprints are
@@ -16,8 +22,8 @@
  * capacity. Every failing WCAG criterion is listed with its hours and the
  * sprint it should stop failing in.
  *
- * `a11y-audit/estimate-overrides.json` can change the hours for a fix type, put
- * a rule under another fix type, or set the hours for one issue by F-ID.
+ * `a11y-audit/estimate-overrides.json` can change the hours for a size, give a
+ * rule or issue another size or fix type, or set the hours for one issue by F-ID.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -47,36 +53,92 @@ export type FixType =
   | "navigation"
   | "investigate";
 
-export interface FixTypeEstimate {
+export interface FixTypeInfo {
   label: string;
   /** One or two words, for sprint titles: "Keyboard", "Layout". */
   short: string;
-  /** Working out the fix and making it the first time. */
+}
+
+/** What kind of fix an issue needs. Groups issues into themed sprints; the hours come from its size. */
+export const FIX_TYPES: Record<FixType, FixTypeInfo> = {
+  names: { label: "Accessible names & text alternatives", short: "Names & labels" },
+  semantics: { label: "Roles, structure & state", short: "Roles & state" },
+  contrast: { label: "Color & contrast", short: "Contrast" },
+  layout: { label: "Text size, reflow & layout", short: "Layout" },
+  keyboard: { label: "Keyboard & focus", short: "Keyboard" },
+  pointer: { label: "Gestures & pointer input", short: "Gestures" },
+  target: { label: "Touch target size", short: "Touch targets" },
+  announce: { label: "Announcements & status messages", short: "Announcements" },
+  forms: { label: "Forms, input & errors", short: "Forms" },
+  media: { label: "Captions & media alternatives", short: "Media" },
+  motion: { label: "Motion, timing & animation", short: "Motion" },
+  content: { label: "Content & wording", short: "Content" },
+  navigation: { label: "Navigation & consistency", short: "Navigation" },
+  investigate: { label: "Needs investigation", short: "Investigation" },
+};
+
+/** Story points to hours. 13 points isn't on the scale it came from; it's taken as 80h. */
+export const POINT_HOURS: Record<number, Hours> = { 1: [0.5, 1], 2: [4, 4], 3: [4, 4], 5: [8, 16], 8: [40, 40], 13: [80, 80] };
+const POINTS = Object.keys(POINT_HOURS).map(Number);
+export const pointsToHours = ([lo, hi]: Hours): Hours => [POINT_HOURS[lo]![0], POINT_HOURS[hi]![1]];
+
+/** What kind of change, on the points scale. This sets the hours. */
+export type FixSize = "disabled" | "contrast" | "blocked" | "specific" | "label" | "reading" | "target" | "investigate";
+
+export interface FixSizeEstimate {
+  label: string;
+  /** What counts as this size, for the PDF's method table. */
+  examples: string;
+  /** Story points, low–high. */
+  points: Hours;
+  /** Working out the fix, making it once, and retesting it: the points as hours. */
   first: Hours;
   /** Each further place to change (code location, element, page). */
   each: Hours;
+  /** Fixed once for the whole app: the hours are shared by every issue of this kind. */
+  shared?: boolean;
 }
 
-export const FIX_TYPES: Record<FixType, FixTypeEstimate> = {
-  names: { label: "Accessible names & text alternatives", short: "Names & labels", first: [0.5, 1.5], each: [0.15, 0.5] },
-  semantics: { label: "Roles, structure & state", short: "Roles & state", first: [1, 2], each: [0.25, 0.5] },
-  contrast: { label: "Color & contrast", short: "Contrast", first: [1, 3], each: [0.1, 0.25] },
-  layout: { label: "Text size, reflow & layout", short: "Layout", first: [4, 10], each: [0.5, 1.5] },
-  keyboard: { label: "Keyboard & focus", short: "Keyboard", first: [3, 6], each: [0.5, 1.5] },
-  pointer: { label: "Gestures & pointer input", short: "Gestures", first: [3, 6], each: [1, 2] },
-  target: { label: "Touch target size", short: "Touch targets", first: [1, 2], each: [0.25, 0.5] },
-  announce: { label: "Announcements & status messages", short: "Announcements", first: [2, 4], each: [0.5, 1] },
-  forms: { label: "Forms, input & errors", short: "Forms", first: [2, 5], each: [0.5, 1.5] },
-  media: { label: "Captions & media alternatives", short: "Media", first: [2, 6], each: [1, 3] },
-  motion: { label: "Motion, timing & animation", short: "Motion", first: [2, 4], each: [0.5, 1.5] },
-  content: { label: "Content & wording", short: "Content", first: [0.5, 1], each: [0.1, 0.25] },
-  navigation: { label: "Navigation & consistency", short: "Navigation", first: [4, 8], each: [0.5, 1] },
-  investigate: { label: "Needs investigation", short: "Investigation", first: [2, 4], each: [0.5, 1] },
+const size = (label: string, examples: string, points: Hours, each: Hours, shared = false): FixSizeEstimate => ({
+  label, examples, points, first: pointsToHours(points), each, ...(shared ? { shared } : {}),
+});
+
+export const FIX_SIZES: Record<FixSize, FixSizeEstimate> = {
+  disabled: size("Disabled feature", "orientation lock, font scaling or zoom turned off; the whole app needs retesting", [8, 13], [0, 0], true),
+  contrast: size("Color contrast", "change the colors once, then retest everything", [5, 5], [0, 0], true),
+  blocked: size("Blocked for keyboard or screen reader", "a function that can't be used, like a modal", [3, 3], [0.5, 1]),
+  specific: size("Specific fix", "from a missing focus indicator (1 point) to a focus order across several elements (3 points)", [1, 3], [0.5, 1]),
+  label: size("Screen reader label", "add a label, name or alt text", [1, 1], [0.25, 0.5]),
+  reading: size("Incorrect reading", "wrong role, state, heading or announcement", [1, 1], [0.25, 0.5]),
+  target: size("Touch target size", "make a control bigger", [1, 1], [0.25, 0.5]),
+  investigate: size("Needs investigation", "the cause isn't known yet", [1, 3], [0.5, 1]),
+};
+const FIX_SIZE_NAMES = Object.keys(FIX_SIZES);
+
+/** Scanner rules whose size isn't what their fix type suggests. */
+const RULE_SIZE: Record<string, FixSize> = {
+  "rn-font-scaling": "disabled",
+  "rn-font-scaling-cap": "disabled",
+  "rn-font-scaling-global": "disabled",
+  "rn-orientation-lock": "disabled",
+  "meta-viewport": "disabled",
 };
 
+/** Which app-wide feature a disabled-feature issue turns off; issues for the same feature share one fix. */
+const disabledFeature = (rules: string[], wcag: string[]) =>
+  rules.some((r) => r.includes("font-scaling")) || wcag.includes("1.4.4") ? "font scaling"
+    : rules.some((r) => r.includes("orientation")) || wcag.includes("1.3.4") ? "orientation"
+      : rules.includes("meta-viewport") ? "zoom"
+        : undefined;
+
+const CONTRAST_CRITERIA = ["1.4.3", "1.4.6", "1.4.11"];
+/** A focus problem in one of these is a function that can't be used, not a focus-order tweak. */
+const OVERLAY = /\b(modal|dialog|pop-?up|bottom sheet|drawer|overlay)s?\b/i;
+
 /** Checking a repeat (the same problem on another screen) once its shared fix is in. */
-export const VERIFY_EACH: Hours = [0.05, 0.15];
-export const DEFAULT_QA_PERCENT = 25;
+export const VERIFY_EACH: Hours = [0.02, 0.08];
+/** Points already include retesting, so there's no extra QA share unless the overrides add one. */
+export const DEFAULT_QA_PERCENT = 0;
 
 /** Rules whose fix differs from what their main criterion suggests. */
 const RULE_FIX_TYPE: Record<string, FixType> = {
@@ -116,6 +178,24 @@ const RULE_FIX_TYPE: Record<string, FixType> = {
   "link-in-text-block": "contrast",
   "meta-viewport": "layout",
   "target-size": "target",
+  // Best-practice rules with no WCAG criterion.
+  "page-has-heading-one": "semantics",
+  "heading-order": "semantics",
+  "empty-heading": "semantics",
+  "region": "semantics",
+  "landmark-one-main": "semantics",
+  "landmark-unique": "semantics",
+  "landmark-no-duplicate-banner": "semantics",
+  "landmark-no-duplicate-contentinfo": "semantics",
+  "landmark-no-duplicate-main": "semantics",
+  "landmark-complementary-is-top-level": "semantics",
+  "landmark-banner-is-top-level": "semantics",
+  "landmark-contentinfo-is-top-level": "semantics",
+  "landmark-main-is-top-level": "semantics",
+  "tabindex": "keyboard",
+  "accesskeys": "keyboard",
+  "skip-link": "navigation",
+  "image-redundant-alt": "names",
 };
 
 /** By the issue's main WCAG criterion, when the rule isn't listed. */
@@ -139,10 +219,12 @@ const CRITERION_FIX_TYPE: Record<string, FixType> = {
 /** `a11y-audit/estimate-overrides.json`. */
 export interface EstimateOverrides {
   qaPercent?: number;
-  /** Change a fix type's hours: { "layout": { "first": [6, 12] } }. */
-  fixTypes?: Partial<Record<FixType, Partial<Pick<FixTypeEstimate, "first" | "each">>>>;
-  /** Put a rule under another fix type: { "rn-contrast": "layout" }. */
+  /** Change a size's points or hours: { "contrast": { "points": [3, 3] }, "label": { "each": [0.1, 0.25] } }. */
+  sizes?: Partial<Record<FixSize, Partial<Pick<FixSizeEstimate, "points" | "first" | "each">>>>;
+  /** Put a rule under another fix type (sprint theme): { "rn-contrast": "layout" }. */
   rules?: Record<string, FixType>;
+  /** Give a rule or one issue (by F-ID) another size: { "rn-target-size": "specific", "F-3A9C1E": "blocked" }. */
+  sized?: Record<string, FixSize>;
   /** Set one issue's hours (before QA) by F-ID: { "F-3A9C1E": 6 } or { "F-3A9C1E": [4, 8] }. */
   issues?: Record<string, number | Hours>;
 }
@@ -188,6 +270,10 @@ export interface PlanItem {
   title: string;
   severity: Severity;
   fixType: FixType;
+  /** What kind of change, on the points scale; sets the hours. */
+  size: FixSize;
+  /** For an app-wide fix (contrast, a disabled feature): how many issues share its hours, this one included. */
+  sharedBy?: number;
   wcag: string[];
   /** Findings in the report it clears. */
   findings: number;
@@ -262,12 +348,48 @@ export interface SprintPlan {
   criteria: CriterionPlan[];
   totals: { findings: number; issues: number; places: number; repeats: number; hours: Hours; plan: number; weeks: number; teamWeeks: Hours; planTeamWeeks: number };
   /** Fix types used, with the hours behind them, for the method table. */
-  fixTypes: Array<{ type: FixType; label: string; short: string; first: Hours; each: Hours; issues: number }>;
+  fixTypes: Array<{ type: FixType; label: string; short: string; issues: number }>;
+  /** The hours table, with how many issues are each size. */
+  sizes: Array<{ size: FixSize; label: string; examples: string; points: Hours; first: Hours; each: Hours; shared: boolean; issues: number }>;
 }
 
 const RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 const round = (n: number, step = 0.5) => Math.round(n / step) * step;
 const add = (a: Hours, b: Hours): Hours => [a[0] + b[0], a[1] + b[1]];
+
+/**
+ * Where an issue sits on the points scale:
+ *   disabled   orientation lock, font scaling or zoom turned off (scanner rules, 1.3.4)
+ *   contrast   text or UI contrast (1.4.3, 1.4.6, 1.4.11)
+ *   label      a missing name, label or alt text
+ *   reading    the wrong role, state, heading or announcement
+ *   target     a touch target that's too small
+ *   blocked    a manual finding that something can't be used by keyboard (2.1.1, 2.1.2),
+ *              or a focus problem in a modal, dialog, pop-up, sheet, drawer or overlay
+ *   specific   everything else
+ * A rule or an issue's F-ID can be given another size in the overrides.
+ */
+export function sizeOf(id: string, group: (Pick<SummaryFinding, "rule" | "wcag"> & { title?: string })[], fixType: FixType, overrides: EstimateOverrides = {}): FixSize {
+  const rules = [...new Set(group.flatMap((f) => [f.rule, f.rule.replace(/^axe:|^lighthouse:|^browserstack:/, "")]))];
+  const set = overrides.sized?.[id] ?? rules.map((r) => overrides.sized?.[r] ?? RULE_SIZE[r]).find(Boolean);
+  if (set) return set;
+  const wcag = group.flatMap((f) => f.wcag);
+  if (wcag.includes("1.3.4")) return "disabled";
+  if (fixType === "contrast" && wcag.some((c) => CONTRAST_CRITERIA.includes(c))) return "contrast";
+  if (fixType === "investigate") return "investigate";
+  if (fixType === "names") return "label";
+  if (fixType === "target") return "target";
+  if (fixType === "semantics" || fixType === "announce" || fixType === "content") return "reading";
+  if (group.every((f) => f.rule.startsWith("manual:")) && (wcag.some((c) => c === "2.1.1" || c === "2.1.2") || (fixType === "keyboard" && group.some((f) => OVERLAY.test(f.title ?? ""))))) return "blocked";
+  return "specific";
+}
+
+/** The size's table, with the overrides applied. */
+const sizeEstimate = (z: FixSize, overrides: EstimateOverrides): FixSizeEstimate => {
+  const o = overrides.sizes?.[z] ?? {};
+  const base = FIX_SIZES[z];
+  return { ...base, ...o, first: o.first ?? (o.points ? pointsToHours(o.points) : base.first) };
+};
 
 export function fixTypeOf(f: Pick<SummaryFinding, "rule" | "wcag">, overrides: EstimateOverrides = {}): FixType {
   const rule = f.rule.replace(/^axe:|^lighthouse:/, "");
@@ -413,12 +535,15 @@ export function planItems(
     groups.set(id, [...(groups.get(id) ?? []), f]);
   }
   const items: PlanItem[] = [];
+  const rulesOf = new Map<string, string[]>();
   for (const [id, group] of groups) {
+    rulesOf.set(id, group.map((f) => f.rule));
     const lead = group[0]!;
     const severity = group.reduce<Severity>((s, f) => (RANK[f.severity] < RANK[s] ? f.severity : s), lead.severity);
     const wcag = [...new Set(group.flatMap((f) => f.wcag))];
     const fixType = fixTypeOf({ rule: lead.rule, wcag: lead.wcag.length ? lead.wcag : wcag }, overrides);
-    const est = { ...FIX_TYPES[fixType], ...overrides.fixTypes?.[fixType] };
+    const size = sizeOf(id, group, fixType, overrides);
+    const est = sizeEstimate(size, overrides);
     const { places, repeats } = placesAndRepeats(group);
     const screens = [...new Set(group.flatMap((f) => f.pages).filter((p) => !p.startsWith("App-wide")).map(screenLabel))];
     const set = overrides.issues?.[id];
@@ -427,7 +552,9 @@ export function planItems(
         ? typeof set === "number"
           ? [set, set]
           : set
-        : [0, 1].map((i) => est.first[i]! + est.each[i]! * (places - 1) + VERIFY_EACH[i]! * repeats) as Hours;
+        : est.shared
+          ? est.first // Shared below with the other issues fixed by the same app-wide change; it includes retesting everything.
+          : [0, 1].map((i) => est.first[i]! + est.each[i]! * (places - 1) + VERIFY_EACH[i]! * repeats) as Hours;
     const total = hours.map((h) => round(h * (1 + qaPercent / 100), 0.25)) as Hours;
     items.push({
       id,
@@ -435,6 +562,7 @@ export function planItems(
       notes: [...new Set(group.map(testerNote).filter((n): n is string => Boolean(n)))],
       severity,
       fixType,
+      size,
       wcag,
       findings: group.length,
       places,
@@ -453,7 +581,23 @@ export function planItems(
       sprints: [],
     });
   }
-  return items.sort((a, b) => RANK[a.severity] - RANK[b.severity] || b.findings / b.plan - a.findings / a.plan || a.id.localeCompare(b.id));
+  // An app-wide fix (one color pass, turning a feature back on) is charged once, shared by its issues.
+  const pools = new Map<string, PlanItem[]>();
+  for (const it of items) {
+    if (it.overridden || !sizeEstimate(it.size, overrides).shared) continue;
+    const key = it.size === "disabled" ? `disabled:${disabledFeature(rulesOf.get(it.id) ?? [], it.wcag) ?? it.id}` : it.size;
+    pools.set(key, [...(pools.get(key) ?? []), it]);
+  }
+  for (const pool of pools.values()) {
+    if (pool.length < 2) continue;
+    for (const it of pool) {
+      it.sharedBy = pool.length;
+      it.hours = it.hours.map((x) => round(x / pool.length, 0.25)) as Hours;
+      it.total = it.total.map((x) => round(x / pool.length, 0.25)) as Hours;
+      it.plan = round((it.total[0] + it.total[1]) / 2, 0.25);
+    }
+  }
+  return items.sort((a, b) => RANK[a.severity] - RANK[b.severity] || b.findings / Math.max(b.plan, 0.25) - a.findings / Math.max(a.plan, 0.25) || a.id.localeCompare(b.id));
 }
 
 const addDays = (date: string, days: number) => {
@@ -628,10 +772,11 @@ export function buildSprintPlan(
     },
     fixTypes: (Object.keys(FIX_TYPES) as FixType[])
       .filter((t) => used.includes(t))
-      .map((t) => {
-        const est = { ...FIX_TYPES[t], ...overrides.fixTypes?.[t] };
-        return { type: t, label: est.label, short: est.short, first: est.first, each: est.each, issues: items.filter((it) => it.fixType === t).length };
-      }),
+      .map((t) => ({ type: t, label: FIX_TYPES[t].label, short: FIX_TYPES[t].short, issues: items.filter((it) => it.fixType === t).length })),
+    sizes: (Object.keys(FIX_SIZES) as FixSize[]).map((z) => {
+      const est = sizeEstimate(z, overrides);
+      return { size: z, label: est.label, examples: est.examples, points: est.points, first: est.first, each: est.each, shared: Boolean(est.shared), issues: items.filter((it) => it.size === z).length };
+    }),
   };
 }
 
@@ -682,10 +827,13 @@ export function loadEstimateOverrides(auditDir: string): EstimateOverrides {
   const o = (raw ?? {}) as EstimateOverrides;
   const problems: string[] = [];
   if (o.qaPercent !== undefined && !(typeof o.qaPercent === "number" && o.qaPercent >= 0)) problems.push("qaPercent must be a number ≥ 0");
-  for (const [type, est] of Object.entries(o.fixTypes ?? {})) {
-    if (!FIX_TYPE_NAMES.includes(type)) problems.push(`fixTypes.${type}: not a fix type (${FIX_TYPE_NAMES.join(", ")})`);
-    for (const key of ["first", "each"] as const) if (est?.[key] !== undefined && !isHours(est[key])) problems.push(`fixTypes.${type}.${key} must be [low, high] hours`);
+  if ("fixTypes" in o) problems.push(`fixTypes: hours are now set by size; use "sizes" (${FIX_SIZE_NAMES.join(", ")})`);
+  for (const [size, est] of Object.entries(o.sizes ?? {})) {
+    if (!FIX_SIZE_NAMES.includes(size)) problems.push(`sizes.${size}: not a size (${FIX_SIZE_NAMES.join(", ")})`);
+    for (const key of ["first", "each"] as const) if (est?.[key] !== undefined && !isHours(est[key])) problems.push(`sizes.${size}.${key} must be [low, high] hours`);
+    if (est?.points !== undefined && !(isHours(est.points) && est.points.every((n) => POINTS.includes(n)))) problems.push(`sizes.${size}.points must be [low, high] points from ${POINTS.join(", ")}`);
   }
+  for (const [key, size] of Object.entries(o.sized ?? {})) if (!FIX_SIZE_NAMES.includes(size)) problems.push(`sized.${key}: "${size}" isn't a size (${FIX_SIZE_NAMES.join(", ")})`);
   for (const [rule, type] of Object.entries(o.rules ?? {})) if (!FIX_TYPE_NAMES.includes(type)) problems.push(`rules.${rule}: "${type}" isn't a fix type (${FIX_TYPE_NAMES.join(", ")})`);
   for (const [id, h] of Object.entries(o.issues ?? {})) if (!(typeof h === "number" ? h >= 0 : isHours(h))) problems.push(`issues.${id} must be hours, or [low, high] hours`);
   if (problems.length) throw new Error(`${path} has problems:\n${problems.map((p) => `  • ${p}`).join("\n")}`);
@@ -724,7 +872,7 @@ export function sprintPlanConsole(plan: SprintPlan): string[] {
   const t = plan.totals;
   return [
     `${t.findings} findings → ${t.issues} unique issue${t.issues === 1 ? "" : "s"} (${t.places} place${t.places === 1 ? "" : "s"} to change, ${t.repeats} repeat${t.repeats === 1 ? "" : "s"} covered by shared fixes)`,
-    `Estimate: ${h(t.plan)} planned (≈ ${weeksText(t.planTeamWeeks)} for this team at ${h(plan.teamHoursPerWeek)}/week) · range ${hoursText(t.hours)} (${weeksText(t.teamWeeks[0], false)}–${weeksText(t.teamWeeks[1])}) · includes ${plan.qaPercent}% QA/retest`,
+    `Estimate: ${h(t.plan)} planned (≈ ${weeksText(t.planTeamWeeks)} for this team at ${h(plan.teamHoursPerWeek)}/week) · range ${hoursText(t.hours)} (${weeksText(t.teamWeeks[0], false)}–${weeksText(t.teamWeeks[1])}) · ${plan.qaPercent ? `includes ${plan.qaPercent}% QA/retest` : "retesting included in the points"}`,
     `${plan.sprints.length} sprint${plan.sprints.length === 1 ? "" : "s"} of ${plan.settings.sprintWeeks} week${plan.settings.sprintWeeks === 1 ? "" : "s"} at ${h(plan.capacity)} each (${teamText(plan.settings.team)})`,
     ...plan.sprints.map(
       (s) =>

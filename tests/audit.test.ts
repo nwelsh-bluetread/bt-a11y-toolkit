@@ -14,13 +14,14 @@ describe("runAudit", () => {
     expect(assessment.overallScore).toBeLessThanOrEqual(100);
   });
 
-  it("counts severities", () => {
+  it("counts severities by unique issue", () => {
     const total =
       assessment.counts.critical +
       assessment.counts.high +
       assessment.counts.medium +
       assessment.counts.low;
-    expect(total).toBe(assessment.findings.length);
+    expect(total).toBe(new Set(assessment.findings.map((f) => f.ruleId)).size);
+    expect(total).toBeLessThanOrEqual(assessment.findings.length);
   });
 
   it("produces a scorecard sorted by ascending score", () => {
@@ -42,14 +43,22 @@ describe("computeOverallScore", () => {
     expect(computeOverallScore([])).toBe(100);
   });
 
-  it("subtracts 10/5/2/0.5 per critical/high/medium/low finding, unrounded", () => {
-    const sev = (s: Finding["severity"], n: number) => Array.from({ length: n }, () => ({ severity: s }));
+  let n = 0;
+  const issue = (severity: Finding["severity"], ruleId = `rule-${n++}`): Finding => ({ ruleId, title: ruleId, description: "", severity, wcag: wcag("1.1.1") });
+  const sev = (s: Finding["severity"], count: number) => Array.from({ length: count }, () => issue(s));
+
+  it("subtracts 10/5/2/0.5 per critical/high/medium/low unique issue, unrounded", () => {
     // 100 − (10×2 + 5×3 + 2×4 + 0.5×1) = 56.5
     expect(computeOverallScore([...sev("critical", 2), ...sev("high", 3), ...sev("medium", 4), ...sev("low", 1)])).toBe(56.5);
   });
 
   it("never goes below 0", () => {
-    expect(computeOverallScore(Array.from({ length: 11 }, () => ({ severity: "critical" as const })))).toBe(0);
+    expect(computeOverallScore(sev("critical", 11))).toBe(0);
+  });
+
+  it("counts an issue reported many times once, at its worst severity", () => {
+    // One rule on 3 pages (low, high, low) is one high issue: 100 − 5.
+    expect(computeOverallScore([issue("low", "axe:label"), issue("high", "axe:label"), issue("low", "axe:label")])).toBe(95);
   });
 });
 

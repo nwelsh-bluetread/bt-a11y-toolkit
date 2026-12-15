@@ -1,3 +1,4 @@
+import { SCORE_FORMULA } from "./audit.js";
 import { severityGuideMarkdown } from "./severity.js";
 import type { Assessment, Finding, Platform, Severity } from "./types.js";
 
@@ -42,7 +43,7 @@ export function formatConsole(assessment: Assessment): string {
   const lines: string[] = [];
   lines.push("Accessibility Assessment");
   lines.push("────────────────────────────");
-  lines.push(`Overall Score: ${overallScore}/100`);
+  lines.push(`Overall Score: ${overallScore}/100 (unique issues by severity below)`);
   lines.push(`Critical: ${counts.critical}`);
   lines.push(`High: ${counts.high}`);
   lines.push(`Medium: ${counts.medium}`);
@@ -87,16 +88,18 @@ export function formatMarkdown(assessment: Assessment): string {
   lines.push(`- **Generated:** ${generatedAt}`);
   lines.push(`- **Platform:** ${assessment.platforms ? platformNames(assessment.platforms) : platform}`);
   lines.push(`- **Target WCAG level:** ${targetLevel}`);
-  lines.push(`- **Overall score:** ${overallScore}/100 (100 − 10 per critical, 5 per high, 2 per medium, 0.5 per low finding)`);
+  lines.push(`- **Overall score:** ${overallScore}/100 (100 − 10 per critical, 5 per high, 2 per medium, 0.5 per low unique issue)`);
   lines.push("");
 
   lines.push(`## Summary`);
   lines.push("");
-  lines.push(`| Severity | Count |`);
+  lines.push(`| Severity | Unique issues |`);
   lines.push(`| --- | --- |`);
   (Object.keys(counts) as Severity[]).forEach((s) =>
     lines.push(`| ${SEVERITY_ICON[s]} ${SEVERITY_LABEL[s]} | ${counts[s]} |`),
   );
+  lines.push("");
+  lines.push(`${findings.length} finding${findings.length === 1 ? "" : "s"} logged. ${SCORE_FORMULA}`);
   lines.push("");
   lines.push(...severityGuideMarkdown(assessment.findings));
   lines.push(`| WCAG Level | Passing |`);

@@ -882,10 +882,37 @@ async function runReportCommand(args: ParsedArgs): Promise<void> {
           "  See \"Report info\" in the README for what each field means, then run 'bt-a11y report' again.\n",
       );
     } else {
-      const dataPath = join(dir, "a11y-audit-summary.json");
-      const pdfPath = join(dir, summaryPdfName());
-      writeFileSync(dataPath, JSON.stringify(buildSummaryData(reported, assessment, checklist, loadSummaryOverrides(dir), new Date(), loaded.info, retest.retest), null, 2) + "\n");
-      await buildPdf(dataPath, pdfPath);
+      const data = buildSummaryData(reported, assessment, checklist, loadSummaryOverrides(dir), new Date(), loaded.info, retest.retest);
+      // Every finding record must be complete and correctly mapped, and Blocked used only for unreachable pages.
+      const { blockedMisuseProblems, findingEditsTemplate, findingRecordProblems, formatRecordProblem, FINDING_EDITS_FILE } = await import("./pdf/summary.js");
+      const { editedFindings } = await import("./wizard/session.js");
+      const edits = checklist.edits ?? {};
+      const editProblems = [...checklist.warnings.filter((w) => w.includes(FINDING_EDITS_FILE)), ...editedFindings(reported, checklist).problems];
+      const records = findingRecordProblems(data, edits);
+      const misuse = blockedMisuseProblems(blocked);
+      if (editProblems.length || records.length || misuse.length) {
+        const editsPath = join(dir, FINDING_EDITS_FILE);
+        if (!checklist.warnings.some((w) => w.includes(FINDING_EDITS_FILE))) writeFileSync(editsPath, JSON.stringify(findingEditsTemplate(edits, records), null, 2) + "\n");
+        const SHOWN = 25;
+        const issues = new Set(data.findings.map((f) => f.id)).size;
+        process.stderr.write(
+          "\nThe PDF wasn't built: every finding needs a complete record and a correct WCAG mapping.\n" +
+            [...editProblems, ...misuse].map((p) => `  • ${p}\n`).join("") +
+            (records.length
+              ? `  ${records.length} of ${issues} issues need attention (most severe first):\n` +
+                records.slice(0, SHOWN).map((r) => `  • ${formatRecordProblem(r)}\n`).join("") +
+                (records.length > SHOWN ? `  …and ${records.length - SHOWN} more\n` : "") +
+                `  Fill in ${editsPath}: each issue has an entry with blanks for what's missing and an "_about" note. ` +
+                'You can also set "title", "wcag", "fix", "duplicateOf": "F-…" (count it once, under another issue) or "backlog": "<reason>" (not an accessibility failure). ' +
+                "Then run 'bt-a11y report' again.\n"
+              : ""),
+        );
+      } else {
+        const dataPath = join(dir, "a11y-audit-summary.json");
+        const pdfPath = join(dir, summaryPdfName());
+        writeFileSync(dataPath, JSON.stringify(data, null, 2) + "\n");
+        await buildPdf(dataPath, pdfPath);
+      }
     }
   }
   if (args.jira) await fileJiraTickets(assessment, args);

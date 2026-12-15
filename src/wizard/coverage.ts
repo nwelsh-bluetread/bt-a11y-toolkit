@@ -23,7 +23,7 @@ import { FEATURE_LABEL } from "../code-scan/screens.js";
 import type { WcagLevel } from "../types.js";
 import { WCAG, WCAG_PRINCIPLES } from "../wcag.js";
 import type { ParsedChecklist } from "./checklist-md.js";
-import { checklistFindings, type AuditSession } from "./session.js";
+import { allFindings, type AuditSession } from "./session.js";
 
 export type CoverageStatus = "fail" | "pass" | "na" | "blocked" | "scan-clear" | "not-tested" | "not-applicable";
 
@@ -76,7 +76,7 @@ const PLATFORM_NA = { mobile: "Web only: doesn't apply to native apps", web: "Ap
 export function buildCoverage(session: AuditSession, parsed: ParsedChecklist): Coverage {
   const { targetLevel, targets } = session.project;
   const ids = Object.keys(WCAG).filter((id) => RANK[WCAG[id]!.level] <= RANK[targetLevel]);
-  const allFindings = [...session.automated.flatMap((r) => r.findings), ...checklistFindings(parsed)];
+  const findings = allFindings(session, parsed);
   const blockedOn = (target: AuditTarget) => new Set(parsed.screenMarks.filter((m) => m.target === target && m.blocked).map((m) => m.screen ?? ""));
 
   const rows: CoverageRow[] = ids.map((id) => {
@@ -91,7 +91,7 @@ export function buildCoverage(session: AuditSession, parsed: ParsedChecklist): C
     };
 
     for (const target of targets) {
-      const failing = allFindings.filter(
+      const failing = findings.filter(
         (f) => f.wcag.some((w) => w.id === id) && (!f.platforms?.length || f.platforms.includes(target)),
       );
       const sources = new Set(failing.map((f) => f.source ?? "manual"));

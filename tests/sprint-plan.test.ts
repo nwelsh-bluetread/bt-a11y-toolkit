@@ -13,7 +13,7 @@ import type { Choice, Prompter } from "../src/wizard/prompts.js";
 import { newSession, saveSession } from "../src/wizard/session.js";
 import {
   buildSprintPlan,
-  FIX_TYPES,
+  FIX_SIZES,
   loadEstimateOverrides,
   loadSprintSettings,
   teamCapacity,
@@ -23,6 +23,8 @@ import {
   planItems,
   screenLabel,
   screensText,
+  pointsToHours,
+  sizeOf,
   VERIFY_EACH,
   workWeeks,
   type PlanItem,
@@ -80,8 +82,8 @@ describe("planItems", () => {
   const modal = items.find((i) => i.title.startsWith("Touchable"))!;
 
   it("counts a shared component once: its code lines are places, the other screens are repeats", () => {
-    expect(modal).toMatchObject({ fixType: "names", places: 2, repeats: 3, findings: 1 });
-    const f = FIX_TYPES.names;
+    expect(modal).toMatchObject({ fixType: "names", size: "label", places: 2, repeats: 3, findings: 1 });
+    const f = FIX_SIZES.label;
     expect(modal.hours).toEqual([0, 1].map((i) => Math.round((f.first[i]! + f.each[i]! + VERIFY_EACH[i]! * 3) * 4) / 4));
   });
 
@@ -214,7 +216,7 @@ describe("component column", () => {
 
 describe("packSprints", () => {
   const item = (id: string, plan: number, severity: PlanItem["severity"] = "high", fixType: PlanItem["fixType"] = "names", component?: string): PlanItem => ({
-    id, title: id, severity, fixType, wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", screens: [], notes: [], on: "App-wide", hours: [plan, plan], total: [plan, plan], plan, sprints: [],
+    id, title: id, severity, fixType, size: "specific", wcag: ["4.1.2"], findings: 1, places: 1, repeats: 0, where: "", screens: [], notes: [], on: "App-wide", hours: [plan, plan], total: [plan, plan], plan, sprints: [],
     ...(component ? { component } : {}),
   });
 
@@ -246,7 +248,7 @@ describe("packSprints", () => {
 
 describe("themedOrder", () => {
   const item = (id: string, severity: PlanItem["severity"], fixType: PlanItem["fixType"], component?: string, findings = 1): PlanItem => ({
-    id, title: id, severity, fixType, wcag: [], findings, places: 1, repeats: 0, where: "", screens: [], notes: [], on: "App-wide", hours: [1, 1], total: [1, 1], plan: 1, sprints: [],
+    id, title: id, severity, fixType, size: "specific", wcag: [], findings, places: 1, repeats: 0, where: "", screens: [], notes: [], on: "App-wide", hours: [1, 1], total: [1, 1], plan: 1, sprints: [],
     ...(component ? { component } : {}),
   });
 
@@ -357,8 +359,8 @@ describe("team capacity", () => {
   });
 
   it("fits more issues in a sprint when one person has more hours", () => {
-    const one = buildSprintPlan(data, { sprintWeeks: 2, team: [{ name: "A", hoursPerSprint: 10 }], startDate: "" });
-    const two = buildSprintPlan(data, { sprintWeeks: 2, team: [{ name: "A", hoursPerSprint: 10 }, { name: "B", hoursPerSprint: 80 }], startDate: "" });
+    const one = buildSprintPlan(data, { sprintWeeks: 2, team: [{ name: "A", hoursPerSprint: 1 }], startDate: "" });
+    const two = buildSprintPlan(data, { sprintWeeks: 2, team: [{ name: "A", hoursPerSprint: 1 }, { name: "B", hoursPerSprint: 80 }], startDate: "" });
     expect(two.sprints.length).toBeLessThan(one.sprints.length);
     expect(two.sprints).toHaveLength(1);
   });
@@ -377,6 +379,52 @@ describe("team capacity", () => {
   });
 });
 
+describe("sizeOf: BlueTread's points scale", () => {
+  const scan = (rule: string, ...wcag: string[]) => ({ rule, wcag });
+  const manual = (...wcag: string[]) => ({ rule: "manual:x", wcag });
+  it("sizes each kind of change", () => {
+    expect(sizeOf("F-1", [scan("rn-orientation-lock", "1.3.4")], "layout")).toBe("disabled");
+    expect(sizeOf("F-1", [scan("rn-font-scaling", "1.4.4")], "layout")).toBe("disabled");
+    expect(sizeOf("F-1", [scan("rn-contrast", "1.4.3")], "contrast")).toBe("contrast");
+    expect(sizeOf("F-1", [scan("rn-control-name", "4.1.2")], "names")).toBe("label");
+    expect(sizeOf("F-1", [scan("rn-heading-role", "1.3.1")], "semantics")).toBe("reading");
+    expect(sizeOf("F-1", [scan("rn-target-size", "2.5.8")], "target")).toBe("target");
+    expect(sizeOf("F-1", [manual("2.1.1")], "keyboard")).toBe("blocked");
+    expect(sizeOf("F-1", [manual("2.4.7")], "keyboard")).toBe("specific");
+    expect(sizeOf("F-1", [{ ...manual("2.4.3"), title: "VoiceOver focus escapes the booking modal" }], "keyboard")).toBe("blocked");
+    expect(sizeOf("F-1", [{ ...manual("2.4.3"), title: "Focus order skips the Save button" }], "keyboard")).toBe("specific");
+    expect(sizeOf("F-1", [scan("link-in-text-block", "1.4.1")], "contrast")).toBe("specific");
+    expect(sizeOf("F-1", [manual()], "investigate")).toBe("investigate");
+  });
+  it("can be set by rule or by F-ID in the overrides", () => {
+    expect(sizeOf("F-1", [scan("rn-heading-role", "1.3.1")], "semantics", { sized: { "rn-heading-role": "specific" } })).toBe("specific");
+    expect(sizeOf("F-1", [scan("rn-heading-role", "1.3.1")], "semantics", { sized: { "F-1": "blocked" } })).toBe("blocked");
+  });
+  it("turns points into hours", () => {
+    expect(pointsToHours([1, 1])).toEqual([0.5, 1]);
+    expect(pointsToHours([1, 3])).toEqual([0.5, 4]);
+    expect(pointsToHours([5, 5])).toEqual([8, 16]);
+    expect(FIX_SIZES.disabled.first).toEqual([40, 80]);
+    expect(FIX_SIZES.blocked.first).toEqual([4, 4]);
+  });
+  const finding = (id: string, rule: string, wcag: string, page: string) => ({ ...data.findings[0]!, id, group: id, rule, wcag: [wcag], pages: [page], location: `src/${page}.tsx:5`, codeLines: 1 });
+  it("prices a heading fix as one point, and changes hours with the sizes overrides", () => {
+    const [it] = planItems({ findings: [finding("F-1", "rn-heading-role", "1.3.1", "Profile")], pageNoun: "screen" });
+    expect(it!.total).toEqual([0.5, 1]);
+    const [big] = planItems({ findings: [finding("F-1", "rn-heading-role", "1.3.1", "Profile")], pageNoun: "screen" }, { sizes: { reading: { points: [3, 3] } } }, 0);
+    expect(big!.hours).toEqual([4, 4]);
+  });
+  it("charges an app-wide fix once, shared by its issues", () => {
+    const items = planItems({ findings: [finding("F-1", "rn-contrast", "1.4.3", "Login"), finding("F-2", "rn-contrast", "1.4.11", "Help"), finding("F-3", "rn-orientation-lock", "1.3.4", "App")], pageNoun: "screen" });
+    const contrast = items.filter((i) => i.size === "contrast");
+    expect(contrast.map((i) => i.sharedBy)).toEqual([2, 2]);
+    expect(contrast.reduce((n, i) => n + i.total[0], 0)).toBe(8);
+    expect(contrast.reduce((n, i) => n + i.total[1], 0)).toBe(16);
+    expect(items.find((i) => i.size === "disabled")).toMatchObject({ total: [40, 80] });
+    expect(items.find((i) => i.size === "disabled")!.sharedBy).toBeUndefined();
+  });
+});
+
 describe("estimate-overrides.json", () => {
   let dir: string;
   beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "sprint-"))));
@@ -384,8 +432,10 @@ describe("estimate-overrides.json", () => {
 
   it("is optional, and lists every problem when it's wrong", () => {
     expect(loadEstimateOverrides(dir)).toEqual({});
-    writeFileSync(join(dir, "estimate-overrides.json"), JSON.stringify({ qaPercent: -1, rules: { x: "nope" }, fixTypes: { layout: { first: [9, 3] } } }));
-    expect(() => loadEstimateOverrides(dir)).toThrow(/qaPercent[\s\S]*fixTypes\.layout\.first[\s\S]*rules\.x/);
+    writeFileSync(join(dir, "estimate-overrides.json"), JSON.stringify({ qaPercent: -1, rules: { x: "nope" }, sizes: { label: { first: [9, 3], points: [4, 4] }, huge: {} }, sized: { "F-1": "big" } }));
+    expect(() => loadEstimateOverrides(dir)).toThrow(/qaPercent[\s\S]*sizes\.label\.first[\s\S]*sizes\.label\.points[\s\S]*sizes\.huge[\s\S]*sized\.F-1[\s\S]*rules\.x/);
+    writeFileSync(join(dir, "estimate-overrides.json"), JSON.stringify({ fixTypes: { layout: { first: [1, 2] } } }));
+    expect(() => loadEstimateOverrides(dir)).toThrow(/use "sizes"/);
   });
 });
 

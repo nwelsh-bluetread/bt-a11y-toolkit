@@ -13,8 +13,8 @@ import { newSession } from "../src/wizard/session.js";
 const { render } = (await import(rendererPath())) as { render: (data: unknown, part?: "summary" | "details") => string };
 
 const info: ReportInfo = {
-  organization: "BlueTread",
-  internal: { product: "BScheduler" },
+  organization: "AllScreens Accessibility",
+  internal: { product: "BScheduler", developer: "BLUE TREAD L.L.C." },
   dates: { start: "2026-12-01", end: "2026-12-09" },
   build: "BScheduler 4.12.0 (build 2291)",
   environment: "staging, https://staging.example.com",
@@ -55,11 +55,13 @@ describe("report-info.json", () => {
 
   it("accepts a complete file", () => {
     expect(reportInfoProblems(info)).toEqual([]);
-    expect(reportInfoProblems({ ...info, internal: false, reviewedBy: undefined, exclusions: [] })).toEqual([]);
+    expect(reportInfoProblems({ ...info, internal: false, exclusions: [] })).toEqual([]);
   });
 
-  it("needs a second, different reviewer for an internal validation, signing after the assessment ends", () => {
-    expect(reportInfoProblems({ ...info, reviewedBy: undefined })).toContain("reviewedBy is required for an internal validation: a second person must review and approve it.");
+  it("needs a second, different reviewer on every report, signing after the assessment ends", () => {
+    const required = "reviewedBy is required: a second reviewer, different from preparedBy, must review and approve the report.";
+    expect(reportInfoProblems({ ...info, reviewedBy: undefined as never })).toContain(required);
+    expect(reportInfoProblems({ ...info, internal: false, reviewedBy: undefined as never })).toContain(required);
     expect(reportInfoProblems({ ...info, reviewedBy: { ...info.preparedBy } })).toContain("reviewedBy must be a different person from preparedBy.");
     expect(reportInfoProblems({ ...info, reviewedBy: { ...info.reviewedBy!, date: "2026-11-30" } })).toContain("reviewedBy.date is before the assessment ended (dates.end).");
   });
@@ -70,7 +72,7 @@ describe("report-info.json", () => {
       'exclusions[0] (Visit-summary PDFs) needs effect: say how it affects the tested workflows, or "None: not part of any tested workflow".',
     ]);
     expect(reportInfoProblems({ ...info, exclusions: [{ ...x, type: "widget" as never }] })).toEqual([
-      "exclusions[0] (Visit-summary PDFs) type must be one of: pdf, video, third-party, native-app, other.",
+      "exclusions[0] (Visit-summary PDFs) type must be one of: pdf, video, third-party, native-app, legacy, feature-flag, other.",
     ]);
   });
 
@@ -78,6 +80,30 @@ describe("report-info.json", () => {
     const problems = reportInfoProblems({ ...info, testData: { generatedOnly: false as never, accounts: [] } });
     expect(problems.some((p) => p.startsWith("testData.generatedOnly must be true"))).toBe(true);
     expect(problems.some((p) => p.startsWith("testData.accounts"))).toBe(true);
+  });
+
+  it("needs the developer's legal name for an internal validation", () => {
+    expect(reportInfoProblems({ ...info, internal: { product: "BScheduler", developer: " " } })).toContain("internal.developer is blank.");
+  });
+
+  it("needs versions for every browser and screen reader", () => {
+    const setups = [
+      { platform: "macOS", browser: "Safari 18", assistiveTech: "VoiceOver" },
+      { platform: "Windows 11", browser: "Chrome", assistiveTech: "NVDA" },
+      { platform: "Windows 11", browser: "Edge 131", assistiveTech: "Keyboard only" },
+    ];
+    expect(reportInfoProblems({ ...info, setups })).toEqual([
+      'setups[0] (Safari 18 + VoiceOver): VoiceOver is versioned by the OS, so platform needs its version, like "macOS 15.2".',
+      'setups[1] (Chrome + NVDA): browser needs its version, like "Chrome 131".',
+      'setups[1] (Chrome + NVDA): assistiveTech needs its version, like "NVDA 2024.4".',
+    ]);
+  });
+
+  it("takes Legacy and feature-flag exclusions with the screens they cover", () => {
+    const legacy = { item: "Legacy admin pages", type: "legacy" as const, reason: "Being retired", effect: "None: not part of any tested workflow", screens: ["/app/grid"] };
+    expect(reportInfoProblems({ ...info, exclusions: [legacy, { ...legacy, type: "feature-flag", screens: [""] }] })).toEqual([
+      'exclusions[1] (Legacy admin pages) screens must be a list of checklist screen headings, like "/app/grid".',
+    ]);
   });
 
   it("checks dates", () => {
@@ -100,7 +126,7 @@ describe("cover statement", () => {
 
   it("fills in the approved wording", () => {
     expect(st.text).toBe(
-      "Between December 1, 2026 and December 9, 2026, BlueTread assessed BScheduler 4.12.0 (build 2291) (staging, https://staging.example.com) " +
+      "Between December 1, 2026 and December 9, 2026, AllScreens Accessibility assessed BScheduler 4.12.0 (build 2291) (staging, https://staging.example.com) " +
         "against WCAG 2.2 Level AA for the pages, roles, languages and workflows in Table 1. Table 2 identifies the browser and assistive-technology " +
         "combinations used, manual and automated methods, and exclusions. Findings describe the conditions observed. Untested functions and later " +
         "releases require separate assessment. This report provides technical findings for the stated scope. It provides no legal opinion or certification.",
@@ -109,15 +135,15 @@ describe("cover statement", () => {
 
   it("discloses an internal validation and lists both signatures", () => {
     expect(st.kind).toBe("internal");
-    expect(st.disclosure).toBe("BlueTread developed BScheduler and performed this assessment. This is an internal validation, not an independent audit or certification.");
-    expect(st.signoff.map((s) => s.label)).toEqual(["Prepared by", "Reviewed and approved by"]);
+    expect(st.disclosure).toBe("Internal validation: BScheduler is developed by BLUE TREAD L.L.C., which also operates AllScreens Accessibility.");
+    expect(st.signoff.map((s) => s.label)).toEqual(["Preparer", "Second reviewer"]);
   });
 
-  it("lists blocked pages as untested exclusions, and keeps them out of the scope", () => {
+  it("lists blocked pages apart from exclusions, and keeps both out of the scope", () => {
     expect(st.exclusions).toEqual([
       { item: "Visit-summary PDFs", type: "PDF", reason: "Out of scope for this release", effect: "Book an appointment: the confirmation PDF (step 5) wasn't tested" },
-      { item: "Account (Web)", type: "Blocked screen", reason: "test account has no access", effect: "Any workflow step on this screen wasn't tested." },
     ]);
+    expect(st.blocked).toEqual([{ item: "Account (Web)", reason: "test account has no access" }]);
     expect(st.scope[0]!.items).toEqual(["Book (https://staging.example.com/book)"]);
   });
 
@@ -144,8 +170,7 @@ describe("rendered PDF", () => {
     for (const html of [summary, details]) {
       expect(html).toContain("Internal validation ·");
       const words = visible(html).match(/[^.]*\baudit\b[^.]*/gi) ?? [];
-      // The only allowed mention is the disclosure saying it is *not* an independent audit.
-      expect(words.every((w) => /not an independent audit/.test(w))).toBe(true);
+      expect(words).toEqual([]);
     }
   });
 
@@ -172,8 +197,13 @@ describe("rendered PDF", () => {
 
   it("prints Tables 1 and 2 and the sign-off after the cover", () => {
     const text = visible(summary);
-    expect(text).toContain("Table 1. Pages, roles, languages and workflows assessed");
-    expect(text).toContain("Table 2. Browser and assistive-technology combinations, methods and exclusions");
+    expect(text).toContain("Table 1. Scope: pages and screens, roles, languages and workflows tested end to end");
+    expect(text).toContain("Workflows tested end to end");
+    expect(text).toContain("Table 2. Conditions: browser and screen-reader combinations, methods, test data and exclusions");
+    expect(text).toContain("Generated test records only; no real patient or customer data.");
+    expect(text).toContain("Blocked (in scope, but couldn't be reached; untested) Account (Web): test account has no access.");
+    expect(text).toContain("Prepared by AllScreens Accessibility.");
+    expect(text).toMatch(/Second reviewer Sam Reviewer QA lead December 10, 2026/);
     expect(text).toContain("Chrome 131 + NVDA 2024.4 on Windows 11");
     expect(text).toContain("Visit-summary PDFs (PDF): Out of scope for this release. Effect on tested workflows: Book an appointment: the confirmation PDF (step 5) wasn't tested.");
     expect(text).toContain("Sam Reviewer QA lead December 10, 2026");
@@ -264,7 +294,7 @@ const BANNED: RegExp[] = [
 ];
 const APPROVED = [
   "It provides no legal opinion or certification.",
-  "This is an internal validation, not an independent audit or certification.",
+  "Internal validation: BScheduler is developed by BLUE TREAD L.L.C., which also operates AllScreens Accessibility.",
 ];
 const bannedIn = (text: string) => {
   let t = text;
@@ -274,7 +304,7 @@ const bannedIn = (text: string) => {
 
 describe("banned wording", () => {
   it("never appears in the summary, details or quick-scan PDF, internal or client", () => {
-    const client = buildSummaryData(session, assessment, checklist, {}, new Date(), { ...info, internal: false, reviewedBy: undefined });
+    const client = buildSummaryData(session, assessment, checklist, {}, new Date(), { ...info, internal: false });
     const quick = { ...buildSummaryData(session, findingsToAssessment([], { platforms: ["web"], targetLevel: "AA" }), checklist), kind: "quick-scan" };
     for (const d of [data, client, quick]) {
       for (const part of ["summary", "details"] as const) expect(bannedIn(visible(render(d, part)))).toEqual([]);

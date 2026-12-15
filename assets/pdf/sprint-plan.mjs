@@ -74,6 +74,7 @@ export function renderSprintPlan(data) {
         </tbody>`;
   }).join('');
   const fixLabel = (it) => plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType;
+  const sizeLabel = (it) => plan.sizes?.find((z) => z.size === it.size)?.label;
   const alsoFails = (it) => (it.wcag.length > 1 ? ` · also fails ${it.wcag.slice(1).join(', ')}` : '');
 
   // A component the issue was traced to, or (in grey) the screen to start from when nothing more exact was recorded.
@@ -140,7 +141,7 @@ export function renderSprintPlan(data) {
       plan.items.map((it) => ({ it, hours: it.plan })),
       [...new Set(plan.items.map(critOf))].sort(byNumber),
       6,
-      ({ it }) => `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}<span class="where">${esc(it.where)}</span><span class="where">${esc(fixLabel(it))}${esc(alsoFails(it))}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`,
+      ({ it }) => `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}<span class="where">${esc(it.where)}</span><span class="where">${esc([sizeLabel(it), fixLabel(it)].filter(Boolean).join(' · '))}${it.sharedBy ? esc(` · one app-wide fix shared by ${it.sharedBy} issues`) : ''}${esc(alsoFails(it))}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`,
       (list) => hours(list.reduce((r, x) => [r[0] + x.it.total[0], r[1] + x.it.total[1]], [0, 0]).map((n) => Math.round(n * 4) / 4)),
     )}
     <tbody><tr class="total"><td colspan="2">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))} for this team</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
@@ -153,21 +154,23 @@ export function renderSprintPlan(data) {
     <div class="card">
       <h3>Per unique issue</h3>
       <ul class="checks plain">
-        <li><strong>First fix:</strong> working out the fix and making it once, by fix type (table).</li>
+        <li><strong>First fix:</strong> working out the fix, making it once and retesting it, in story points by the kind of change (table), turned into hours.</li>
         <li><strong>Each other place:</strong> applying it at another code location, element or ${esc(noun)}.</li>
         <li><strong>Each repeat:</strong> ${hours(data.verifyEach)} to check a ${esc(noun)} that a shared fix already covers.</li>
         <li><strong>Component:</strong> the component, file or element to change.${screenExample ? ` In grey (“${esc(noun)}: ${esc(screenExample)}”) when none was recorded for the issue: the ${esc(noun)}’s own file, which is where to start; the fix may belong in a shared component it uses.` : ''}</li>
-        <li><strong>QA and retest:</strong> +${plan.qaPercent}% on top.</li>
+        <li><strong>QA and retest:</strong> ${plan.qaPercent ? `+${plan.qaPercent}% on top.` : 'included in the points.'}</li>
+        <li><strong>App-wide fixes:</strong> color contrast and a disabled feature (orientation lock, font scaling, zoom) are fixed once and the whole app is retested, so their hours are counted once and shared by the issues they fix.</li>
         <li><strong>Weeks:</strong> hours ÷ the team's ${h(perWeek)} a week (everyone's hours per sprint added up, ÷ ${plural(s.sprintWeeks, 'week')}), to the nearest half week.</li>
       </ul>
       <p class="fine">Severity sets the order of work, not the hours. Critical blockers come first. After them, issues of the same fix type share sprints, starting with the type that has the most severe issue, and a component's issues sit together. Leftover room in a sprint is only filled with the same type of work. Sprint loads use the middle of each range.</p>
     </div>
     <div class="card">
-      <h3>Hours by fix type</h3>
+      <h3>Points and hours by kind of change</h3>
       <table>
-        <thead><tr><th scope="col">Fix type</th><th scope="col" class="num">First fix</th><th scope="col" class="num">Each other place</th><th scope="col" class="num">Issues</th></tr></thead>
-        <tbody>${plan.fixTypes.map((f) => `<tr><td>${esc(f.label)}</td><td class="num">${hours(f.first)}</td><td class="num">${hours(f.each)}</td><td class="num">${f.issues}</td></tr>`).join('')}</tbody>
+        <thead><tr><th scope="col">Kind of change</th><th scope="col" class="num">Points</th><th scope="col" class="num">First fix</th><th scope="col" class="num">Each other place</th><th scope="col" class="num">Issues</th></tr></thead>
+        <tbody>${(plan.sizes ?? []).map((z) => `<tr><td>${esc(z.label)}<span class="where">${esc(z.examples)}</span></td><td class="num">${z.points ? esc(z.points[0] === z.points[1] ? String(z.points[0]) : `${z.points[0]}–${z.points[1]}`) : ''}</td><td class="num">${hours(z.first)}${z.shared ? '<span class="where">once for the app</span>' : ''}</td><td class="num">${z.shared ? '—' : hours(z.each)}</td><td class="num">${z.issues}</td></tr>`).join('')}</tbody>
       </table>
+      <p class="fine">1 point is 0.5–1h, 2–3 points 4h, 5 points 8–16h, 8 points 40h${(plan.sizes ?? []).some((z) => z.points?.[1] === 13) ? ' and 13 points 80h' : ''}. Fix types (${esc(plan.fixTypes.map((f) => f.short).join(', '))}) group the work into sprints; they don't change the hours.</p>
     </div>
   </div>
   <p class="fine">A high-level planning estimate, not a quote. It covers the issues the audit found. Criteria that were untested, blocked or out of scope can add work once they're tested. A criterion only passes once every issue behind it is fixed and retested on every platform in scope.</p>
@@ -198,18 +201,19 @@ export function renderSprintPlan(data) {
       <p class="eyebrow">Estimated effort</p>
       <p class="score-big"><strong style="font-size:${headlineSize}pt">${esc(headline)}</strong></p>
       <p class="effort-weeks">≈ ${esc(weeks(planWw))} <span>with this team at ${h(perWeek)}/week</span></p>
-      <p class="score-note">Range <strong>${esc(hours(t.hours))}</strong> (${esc(weeksRange(ww))}), including ${plan.qaPercent}% QA and retest.</p>
+      <p class="score-note">Range <strong>${esc(hours(t.hours))}</strong> (${esc(weeksRange(ww))}), ${plan.qaPercent ? `including ${plan.qaPercent}% QA and retest` : 'retesting included'}.</p>
       <p class="score-note">Planned as ${plural(plan.sprints.length, 'sprint')} (${plural(t.weeks, 'calendar week')}), allowing for sprints that aren't completely full.</p>
     </div>
     ${tiles.map((x) => `<div class="tile"><p class="big">${x.n}</p><p>${esc(x.label)}</p></div>`).join('')}
   </section>
+
+  ${issueTable}
 
   <h2>Sprint <em>roadmap</em></h2>
   <p class="ref-intro">Each ${s.sprintWeeks}-week sprint has ${h(plan.capacity)} of capacity: ${esc(team.map((m) => `${m.name} ${h(m.hoursPerSprint)}`).join(' + '))}.${s.startDate ? '' : ' Dates are set once a start date is agreed.'}</p>
   ${plan.sprints.map(sprintCard).join('')}
 
   ${criteriaTable}
-  ${issueTable}
   ${method}
 </main>
 </body>
@@ -239,7 +243,8 @@ const EXTRA_CSS = `
 .checks.plain li::before { content: none; }
 .checks.plain li + li { border-top: 1px solid var(--divider); }
 td.num, th.num { white-space: nowrap; }
-.grid.method { grid-template-columns: 1fr 1.45fr; }
+.grid.method { grid-template-columns: 1fr; }
+.grid.method .where { display: block; }
 `;
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

@@ -116,7 +116,7 @@ const fmtDate = (d) => {
 };
 
 const dateRange = ({ start, end }) => (start === end ? fmtDate(start) : `${fmtDate(start)} – ${fmtDate(end)}`);
-// The published formula: 100 minus each finding's weight, never below 0, not rounded.
+// The published formula: 100 minus each unique issue's weight, never below 0, not rounded.
 const formulaScore = (totals) => Math.max(0, 100 - SEVERITIES.reduce((n, s) => n + totals[s.key] * s.weight, 0));
 const num = (n) => String(Math.round(n * 10) / 10);
 
@@ -160,22 +160,28 @@ const detailsPdfPath = (pdfPath) => pdfPath.replace(/\.pdf$/i, '') + '-details.p
 /** part: 'summary' (the executive summary) or 'details' (the companion PDF). */
 export function render(data, part = 'summary') {
   const findings = data.findings.map(normalize);
-  const totals = countBy(findings);
-  const total = findings.length;
+  // Everything counts unique issues (one per F-ID, at its worst severity), never raw findings,
+  // so an issue reported on many pages or by several tools is counted once.
+  const issues = groupFindings(findings);
+  const totals = countBy(issues);
+  const total = issues.length;
+  const logged = findings.length;
   const st = data.statement;
   if (!st && data.kind !== 'quick-scan') {
     throw new Error('The summary data has no "statement" (the cover statement and Tables 1 and 2). Fill in a11y-audit/report-info.json, then run bt-a11y report again.');
   }
   if (data.overallScore != null && Number(data.overallScore) !== formulaScore(totals)) {
-    throw new Error(`The score (${data.overallScore}) doesn't match the published formula for these findings (${num(formulaScore(totals))}). The PDF must print a score readers can recompute.`);
+    throw new Error(`The score (${data.overallScore}) doesn't match the published formula for these issues (${num(formulaScore(totals))}). The PDF must print a score readers can recompute.`);
   }
   // Internal validation: the organization assessed a product it built, so the PDF never calls it an audit.
   const internal = st?.kind === 'internal';
   const docKind = internal ? 'Internal validation' : 'Accessibility audit';
   const docTitle = internal ? 'Internal Accessibility Validation' : 'Accessibility Audit';
   const byP = Object.fromEntries(PRINCIPLES.map((p) => [p.key, findings.filter((f) => f.principle === p.key)]));
+  // Issues by the principle of their lead finding, so each is counted under one principle.
+  const issuesByP = Object.fromEntries(PRINCIPLES.map((p) => [p.key, issues.filter((g) => g.principle === p.key)]));
   const failing = PRINCIPLES.filter((p) => byP[p.key].length);
-  const maxP = Math.max(1, ...PRINCIPLES.map((p) => byP[p.key].length));
+  const maxP = Math.max(1, ...PRINCIPLES.map((p) => issuesByP[p.key].length));
   const level = data.targetLevel ?? 'AA';
   const appName = data.title ?? `${data.client ?? '[Client Name]'} Web App`;
   const noun = data.pageNoun ?? 'page';
@@ -191,7 +197,7 @@ export function render(data, part = 'summary') {
     st ? ['Assessed', dateRange(st.dates)] : ['Audit date', fmtDate(data.auditDate ?? data.generated ?? new Date().toISOString())],
     ['Target', data.standard ?? `WCAG 2.2 ${level}`],
     ['Scope', blocked.length ? `${scope} · ${plural(blocked.length, `blocked ${noun}`)} (not scored)` : scope],
-    ...(st ? st.signoff.map((x) => [x.label, `${x.name}, ${x.role}`]) : [['Prepared by', data.preparedBy ?? 'BlueTread']]),
+    ...(st ? [['Prepared by', st.organization], ...st.signoff.map((x) => [x.label, `${x.name}, ${x.role}`])] : [['Prepared by', data.preparedBy ?? 'AllScreens Accessibility']]),
   ];
 
   const tiles = [{ n: total, label: 'Total issues' }, ...SEVERITIES.map((s) => ({ n: totals[s.key], label: s.label, sev: s.key }))];
@@ -215,14 +221,14 @@ export function render(data, part = 'summary') {
           <span class="status ${pass ? 'pass' : 'fail'}">${pass ? 'No findings' : 'Findings to fix'}</span>
         </header>
         ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
-        ${pass ? '' : `<p class="summary-n">${list.length} total issue${list.length === 1 ? '' : 's'} found</p>`}
+        ${pass ? '' : `<p class="summary-n">${plural(issuesByP[p.key].length, 'unique issue')} found</p>`}
         ${body}
       </section>`;
   };
 
   const bars = PRINCIPLES.map((p) => {
-    const c = countBy(byP[p.key]);
-    const n = byP[p.key].length;
+    const c = countBy(issuesByP[p.key]);
+    const n = issuesByP[p.key].length;
     const segs = SEVERITIES.filter((s) => c[s.key]).map((s) =>
       `<span class="seg sev-${s.key}" style="width:${(c[s.key] / maxP) * 100}%" title="${s.label}: ${c[s.key]}">${c[s.key] / maxP >= 0.1 ? SHAPES[s.key] : ''}</span>`).join('');
     const desc = n ? SEVERITIES.filter((s) => c[s.key]).map((s) => `<span class="sev-ink sev-${s.key}">${shape(s.key)}</span>${c[s.key]} ${s.label.toLowerCase()}`).join(' · ') : 'No issues found';
@@ -234,19 +240,8 @@ export function render(data, part = 'summary') {
       <span class="bar-desc">${desc}</span></div>`;
   }).join('');
 
-  // Unique issues: findings with the same description, component and criteria count once
-  // (ex: one missing label reported on 40 pages): one fix to the shared code clears every log.
-  // Each keeps its worst severity and how many findings it covers.
-  const unique = new Map();
-  for (const f of findings) {
-    const key = JSON.stringify([f.description ?? f.title ?? '', f.component ?? '', f.wcag.map((w) => w.id).sort()]);
-    const u = unique.get(key) ?? { ...f, logs: 0 };
-    u.logs++;
-    if (SEV_RANK[f.severity] < SEV_RANK[u.severity]) u.severity = f.severity;
-    unique.set(key, u);
-  }
-  const uniqueIssues = [...unique.values()];
-  const uniqueBySev = countBy(uniqueIssues);
+  // The phases list each unique issue (F-ID) once, with how many findings it clears.
+  const uniqueIssues = issues.map((g) => ({ ...g, logs: g.count }));
   const fixName = (u) => {
     const name = u.short ?? u.title;
     return u.component && !name.toLowerCase().includes(u.component.toLowerCase()) ? `${u.component}: ${name}` : name;
@@ -365,20 +360,21 @@ export function render(data, part = 'summary') {
   const scoreTable = data.overallScore != null ? `
     <div class="card">
       <h3>How the score of ${esc(num(data.overallScore))} is calculated</h3>
-      <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Points each</th><th scope="col" class="num">Deduction</th></tr></thead>
+      <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Unique issues</th><th scope="col" class="num">Points each</th><th scope="col" class="num">Deduction</th></tr></thead>
       <tbody>${deduction.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${s.n}</td><td class="num">${s.weight}</td><td class="num">−${num(s.d)}</td></tr>`).join('')}
       <tr class="total"><td>Total</td><td class="num">${total}</td><td class="num muted">—</td><td class="num">−${num(deducted)}</td></tr>
       <tr class="total"><td>Score</td><td class="num muted" colspan="2">100 − ${num(deducted)}${deducted > 100 ? ', floored at 0' : ''}</td><td class="num">${num(formulaScore(totals))}</td></tr></tbody></table>
       ${data.scoreFormula ? `<p class="fine">${esc(data.scoreFormula)}</p>` : ''}
     </div>` : '';
 
+  const loggedBySev = countBy(findings);
   const uniqueCard = total ? `
     <div class="card wide keep">
       <h3>Unique issues</h3>
-      <p class="fine">${total} findings come down to <strong>${unique.size} unique issue${unique.size === 1 ? '' : 's'}</strong>. A finding counts once when another has the same description, component and WCAG criteria (ex: the same problem reported on many ${noun}s), since one fix to the shared code clears them all. Each unique issue is counted at its worst severity. The remediation phases list each fix once.</p>
-      <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings</th><th scope="col" class="num">Unique issues</th></tr></thead>
-      <tbody>${SEVERITIES.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${totals[s.key]}</td><td class="num">${uniqueBySev[s.key]}</td></tr>`).join('')}
-      <tr class="total"><td>Total</td><td class="num">${total}</td><td class="num">${unique.size}</td></tr></tbody></table>
+      <p class="fine">${plural(logged, 'logged finding')} come down to <strong>${plural(total, 'unique issue')}</strong>, each with its own ID. An issue counts once, at its worst severity, however many ${noun}s or tools reported it; its record lists every ${noun} and cross-references any duplicate merged into it. The score and every total in this report count unique issues.</p>
+      <table><thead><tr><th scope="col">Severity</th><th scope="col" class="num">Findings logged</th><th scope="col" class="num">Unique issues (counted)</th></tr></thead>
+      <tbody>${SEVERITIES.map((s) => `<tr><td>${badge(s.key)}</td><td class="num">${loggedBySev[s.key]}</td><td class="num">${totals[s.key]}</td></tr>`).join('')}
+      <tr class="total"><td>Total</td><td class="num">${logged}</td><td class="num">${total}</td></tr></tbody></table>
     </div>` : '';
 
   const sg = data.severityGuide;
@@ -500,6 +496,7 @@ export function render(data, part = 'summary') {
           <dt>Fix</dt><dd>${fix}</dd>
           <dt>Owner</dt><dd>${lines(detailOf(g, 'owner'), 'Not assigned')}</dd>
           <dt>Retest</dt><dd>${lines(distinct(g.items.map((f) => f.retest)), 'Not retested')}</dd>
+          ${(() => { const dup = distinct(g.items.map((f) => f.mergedFrom)); return dup.length ? `<dt>Cross-reference</dt><dd>Also logged as ${dup.map((id) => `<code class="fid">${esc(id)}</code>`).join(', ')}; counted once, under ${esc(g.id ?? 'this issue')}.</dd>` : ''; })()}
           <dt>Source</dt><dd class="muted">${esc(g.reportedBy ?? '')}${g.rule ? ` · <code>${esc(g.rule)}</code>` : ''}${g.count > 1 ? ` · ${plural(g.count, 'log')}` : ''}</dd>
         </dl>
       </article>`;
@@ -530,7 +527,7 @@ export function render(data, part = 'summary') {
   const countOf = (k) => (data.levelResults ?? []).reduce((n, l) => n + (l.counts[k] ?? 0), 0);
   const untestedCriteria = countOf('not-verified');
   const blockedCriteria = countOf('blocked');
-  const excludedItems = (st?.exclusions ?? []).length - (st ? blocked.length : 0);
+  const excludedItems = (st?.exclusions ?? []).length;
   const untestedParts = [
     blocked.length && plural(blocked.length, `blocked ${noun}`),
     excludedItems > 0 && plural(excludedItems, 'excluded item'),
@@ -538,7 +535,8 @@ export function render(data, part = 'summary') {
   const failedCriteria = countOf('fail');
   const criteriaParts = conf ? [failedCriteria && `${failedCriteria} failed`, untestedCriteria && `${untestedCriteria} untested`, blockedCriteria && `${blockedCriteria} blocked`].filter(Boolean) : [];
   const scoreNotes = [
-    `${equation}.`,
+    // The raw counts are in the equation and the tiles beside it.
+    `${equation}: unique issues, each counted once (${plural(logged, 'finding')} logged).`,
     conf ? `Level ${esc(conf.level)} needs every applicable criterion to pass: <strong>${conf.pass} of ${conf.applicable}</strong> passed under stated conditions${criteriaParts.length ? `; ${listText(criteriaParts)}` : ''}${levelTotal > conf.applicable ? `; ${levelTotal - conf.applicable} of ${levelTotal} not applicable` : ''}.` : '',
     untestedParts.length ? `${esc(listText(untestedParts))}: untested, so not scored (Table 2).` : st ? 'Nothing excluded or blocked.' : '',
   ].filter(Boolean);
@@ -549,17 +547,19 @@ export function render(data, part = 'summary') {
   const scopePage = st ? `
   <section class="page-break scope-page">
     <h2>Scope and <em>conditions</em></h2>
-    <table class="info"><caption>Table 1. Pages, roles, languages and workflows assessed</caption>
+    <table class="info"><caption>Table 1. Scope: pages and screens, roles, languages and workflows tested end to end</caption>
       <tbody>${infoRows(st.scope.map((r) => [r.label, r.items]))}</tbody></table>
-    <table class="info"><caption>Table 2. Browser and assistive-technology combinations, methods and exclusions</caption>
+    <table class="info"><caption>Table 2. Conditions: browser and screen-reader combinations, methods, test data and exclusions</caption>
       <tbody>${infoRows([
-        ['Browser and assistive technology', st.setups.map((x) => `${x.browser} + ${x.assistiveTech} on ${x.platform}`)],
-        ['Automated methods', st.methods.automated.length ? st.methods.automated : ['None']],
+        ['Browser and screen-reader combinations (with versions)', st.setups.map((x) => `${x.browser} + ${x.assistiveTech} on ${x.platform}`)],
+        ['Automated tools and run dates', st.methods.automated.length ? st.methods.automated : ['None']],
         ['Manual methods', st.methods.manual],
         ['Test data', [st.testData]],
         ['Exclusions (untested)', st.exclusions.length ? st.exclusions.map((x) => `${x.item} (${x.type}): ${x.reason.replace(/\.\s*$/, "")}. Effect on tested workflows: ${x.effect.replace(/\.?\s*$/, ".")}`) : ['None']],
+        [`Blocked (in scope, but couldn't be reached; untested)`, (st.blocked ?? []).length ? st.blocked.map((b) => `${b.item}: ${b.reason.replace(/\.?\s*$/, ".")}`) : ['None']],
       ])}</tbody></table>
-    <p class="fine">Excluded items and blocked ${noun}s weren't tested. They add no findings, so they don't change the score, and nothing here should be read as a result for them.</p>
+    <p class="fine">Excluded items were left out of scope; blocked ${noun}s were in scope but couldn't be reached. Neither was tested. They add no issues, so they don't change the score, and nothing here should be read as a result for them.</p>
+    <p class="prepared">Prepared by ${esc(st.organization)}.</p>
     <table class="info signoff"><caption>Sign-off</caption>
       <thead><tr><th scope="col"></th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Date</th></tr></thead>
       <tbody>${st.signoff.map((x) => `<tr><th scope="row">${esc(x.label)}</th><td>${esc(x.name)}</td><td>${esc(x.role)}</td><td>${esc(fmtDate(x.date))}</td></tr>`).join('')}</tbody></table>
@@ -644,7 +644,7 @@ export function render(data, part = 'summary') {
     <div class="tile status-tile">
       ${data.overallScore != null ? `
       <p class="eyebrow">Accessibility score</p>
-      <p class="score-big"><strong>${esc(data.overallScore)}</strong><span>/ 100</span><span class="conf-pill">${confLabel}</span></p>
+      <p class="score-big"><strong>${esc(data.overallScore)}</strong><span>/100</span><span class="conf-pill">${confLabel}</span></p>
       <span class="score-track" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Number(data.overallScore)))}%"></span></span>
       ${scoreNotes.map((n) => `<p class="score-note">${n}</p>`).join('')}` : `
       <p class="eyebrow">Overall status</p>
@@ -895,7 +895,12 @@ main > .pour { margin: 0 0 12px; }
 .info caption { caption-side: top; text-align: left; font-weight: 700; font-size: 9.5pt; padding-bottom: 6px; }
 .info th[scope="row"] { width: 1.9in; font-family: var(--body); text-transform: none; letter-spacing: 0; font-size: 8.5pt; color: var(--ink); background: none; border-bottom: 1px solid var(--divider); vertical-align: top; }
 .info ul { margin: 0; padding-left: 14px; }
+/* A long scope list (dozens of pages) may run onto the next page instead of leaving its caption stranded. */
+.info tr { break-inside: auto; }
+.info caption { break-after: avoid; }
+.info tbody tr:first-child { break-before: avoid; break-inside: avoid; }
 .signoff { break-inside: avoid; }
+.prepared { margin: 14px 0 4px; font-weight: 700; }
 .signoff th[scope="row"] { width: 1.6in; }
 .retest { break-inside: avoid; }
 .retest-text { font-size: 9.5pt; margin-bottom: 4px; }

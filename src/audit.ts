@@ -12,6 +12,7 @@ import type {
 import { flatten } from "./utils.js";
 import { WCAG } from "./wcag.js";
 import { defaultRules, type CategorizedRule } from "./rules.js";
+import { uniqueIssues } from "./issues.js";
 
 export interface AuditOptions {
   platform?: Platform;
@@ -131,9 +132,10 @@ export function categoriesFromFindings(findings: Finding[]): CategoryScore[] {
     .sort((a, b) => a.score - b.score);
 }
 
+/** Unique issues by their worst severity: the counts the score is worked out from. */
 export function countBySeverity(findings: Finding[]): Record<Severity, number> {
   const counts: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0 };
-  for (const f of findings) counts[f.severity]++;
+  for (const i of uniqueIssues(findings)) counts[i.severity]++;
   return counts;
 }
 
@@ -142,15 +144,15 @@ export function countBySeverity(findings: Finding[]): Record<Severity, number> {
  * keep the two in sync.
  */
 export const SCORE_FORMULA =
-  "The score starts at 100 and subtracts 10 for each critical finding, 5 for each high, 2 for each medium and 0.5 for each low. It can't go below 0. Excluded items and blocked screens weren't tested, so they add no findings and don't change the score; they're listed as untested.";
+  "The score starts at 100 and subtracts 10 for each critical issue, 5 for each high, 2 for each medium and 0.5 for each low. Each unique issue counts once, at its worst severity, however many pages or tools reported it. It can't go below 0. Excluded items and blocked screens weren't tested, so they add no issues and don't change the score; they're listed as untested.";
 
 /**
  * Overall score out of 100: 100 minus 10/5/2/0.5 per critical/high/medium/low
- * finding, floored at 0. Not rounded, so anyone can recompute it from the
- * severity counts (it's always a multiple of 0.5).
+ * unique issue (issues.ts), floored at 0. Not rounded, so anyone can recompute
+ * it from the severity counts (it's always a multiple of 0.5).
  */
-export function computeOverallScore(findings: Array<Pick<Finding, "severity">>): number {
-  const deduction = findings.reduce((sum, f) => sum + SEVERITY_WEIGHT[f.severity], 0);
+export function computeOverallScore(findings: Finding[]): number {
+  const deduction = uniqueIssues(findings).reduce((sum, i) => sum + SEVERITY_WEIGHT[i.severity], 0);
   return Math.max(0, 100 - deduction);
 }
 

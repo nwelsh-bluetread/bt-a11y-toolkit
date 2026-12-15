@@ -11,16 +11,16 @@
  * generated value — e.g. a hand-written `keyTakeaway`, `title`, or `phases`.
  */
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MANUAL_CHECKLIST, type AuditTarget } from "../checklist.js";
+import type { AuditTarget } from "../checklist.js";
 import type { ScreenInfo } from "../code-scan/screens.js";
 import { SCORE_FORMULA } from "../audit.js";
 import { SEVERITY_MEANING, SEVERITY_NOTE, SEVERITY_SOURCES, severitySourcesFor } from "../severity.js";
 import type { Assessment, Finding, FindingDetails, Severity } from "../types.js";
 import { WCAG } from "../wcag.js";
+import { FINDING_EDITS_FILE, isVagueTitle, issueIds, issueKeys, wcagMappingProblems, type FindingEdits } from "../issues.js";
 import type { ParsedChecklist } from "../wizard/checklist-md.js";
 import { EXCLUSION_TYPES, type ReportInfo, type Setup } from "./report-info.js";
 import { retestSection, retestStatusFor, scopeFingerprint, type Retest, type RetestFinding, type RetestSection } from "../wizard/retest.js";
@@ -52,6 +52,8 @@ export interface SummaryFinding {
   id?: string;
   /** The report fields (step, role, setup, task, expected, evidence, why, owner): what a tester recorded, or how an automated finding was found. */
   details?: FindingDetails;
+  /** The F-ID it had before finding-edits.json merged it into this issue as a duplicate. */
+  mergedFrom?: string;
   /** How it was set: a tester's own reason, or the tool's rating. */
   severityFrom?: string;
   /** Retest status and date. "Not retested" until a retest records one. */
@@ -127,7 +129,7 @@ export interface Statement {
   dates: { start: string; end: string };
   /** The cover paragraph, word for word, with every blank filled in. */
   text: string;
-  /** Internal validation only: who built and who assessed the product. */
+  /** Internal validation only: the approved disclosure of who builds the product and operates the organization. */
   disclosure?: string;
   /** Table 1. */
   scope: Array<{ label: string; items: string[] }>;
@@ -136,8 +138,10 @@ export interface Statement {
   methods: { automated: string[]; manual: string[] };
   /** "Generated test records only. Test accounts: …" */
   testData: string;
-  /** Everything not tested: excluded items and blocked screens. All are reported as untested. */
+  /** Left out of scope on purpose (Legacy pages, feature flag off, PDFs…): untested, with the effect on the tested workflows. */
   exclusions: Array<{ item: string; type: string; reason: string; effect: string }>;
+  /** In scope, but testers couldn't reach them: untested. */
+  blocked: Array<{ item: string; reason: string }>;
   signoff: Array<{ label: string; name: string; role: string; date: string }>;
 }
 
@@ -159,7 +163,13 @@ export function buildSummaryData(
   retest?: Retest,
 ): SummaryData {
   const { project, screens } = session;
-  const findings = withIds(mergeManualIntoScan(assessment.findings.map((f) => toSummaryFinding(f, screens, project.targets)))).map((f) => {
+  // One group (and F-ID) per unique issue: the same grouping the score counts.
+  const keys = issueKeys(assessment.findings);
+  const ids = issueIds(keys);
+  const mapped = assessment.findings.map((f, i) => ({ ...toSummaryFinding(f, screens, project.targets), group: keys[i]!, id: ids.get(keys[i]!)! }));
+  // The scan finding leads its group, so the group keeps the scan's title, description, and fix.
+  const ordered = [...mapped.filter((f) => !f.rule.startsWith("manual:")), ...mapped.filter((f) => f.rule.startsWith("manual:"))];
+  const findings = ordered.map((f) => {
     const status = retestStatusFor(retest, f.id!);
     return status ? { ...f, retest: status } : f;
   });
@@ -175,7 +185,9 @@ export function buildSummaryData(
     const applies = s.kind === "web" ? ["web"] : project.targets.filter((t) => t !== "web");
     return applies.length > 0 && applies.every((t) => on.includes(t as AuditTarget));
   };
-  const tested = screens.filter((s) => !fullyBlocked(s));
+  // Screens excluded in report-info.json (Legacy, feature flag off) are out of scope: listed under Exclusions, not tested.
+  const excluded = new Set(checklist.excludedScreens ?? []);
+  const tested = screens.filter((s) => !fullyBlocked(s) && !excluded.has(s.name));
   const mobile = tested.filter((s) => s.kind === "mobile").length;
   const pages = tested.filter((s) => s.kind === "web").length;
   const platforms = project.targets.map((t) => TARGET_LABEL[t]).join(" + ");
@@ -195,7 +207,7 @@ export function buildSummaryData(
     targetLevel: project.targetLevel,
     scope: `${scope || "App"}${blocked.length ? " tested" : ""} · ${platforms}`,
     pageNoun: pages && !mobile ? "page" : mobile && !pages ? "screen" : "screen/page",
-    preparedBy: info ? `${info.preparedBy.name}, ${info.preparedBy.role}` : "BlueTread",
+    preparedBy: info ? info.organization.trim() : "AllScreens Accessibility",
     overallScore: assessment.overallScore,
     scoreFormula: SCORE_FORMULA,
     scopeFingerprint: fingerprint,
@@ -235,7 +247,8 @@ export function buildSummaryData(
           auditDate: info.dates.end,
           statement: buildStatement(info, {
             level: project.targetLevel,
-            pages: tested.map((s) => (s.url ? `${s.name} (${s.url})` : s.name)),
+            // A page named by its own path ("/book") is listed by its URL alone.
+            pages: tested.map((s) => (!s.url ? s.name : s.url.replace(/^https?:\/\/[^/]+/, "") === s.name ? s.url : `${s.name} (${s.url})`)),
             blocked: blocked.map((b) => ({ item: `${b.screen} (${b.platforms.map((t) => TARGET_LABEL[t]).join(", ")})`, reason: b.reasons.join("; ") || "Couldn't be reached or tested" })),
             automated: session.automated.map((r) => `${TOOL_LABEL[r.tool] ?? r.tool} (run ${r.ranAt.slice(0, 10)})`),
             manual: [
@@ -270,28 +283,32 @@ export function buildStatement(
     "for the pages, roles, languages and workflows in Table 1. Table 2 identifies the browser and assistive-technology combinations used, " +
     "manual and automated methods, and exclusions. Findings describe the conditions observed. Untested functions and later releases " +
     "require separate assessment. This report provides technical findings for the stated scope. It provides no legal opinion or certification.";
-  const product = info.internal ? info.internal.product.trim() : undefined;
+  const internal = info.internal || undefined;
   const person = (label: string, p: { name: string; role: string; date: string }) => ({ label, name: p.name.trim(), role: p.role.trim(), date: p.date });
   return {
-    kind: product ? "internal" : "client",
+    kind: internal ? "internal" : "client",
     organization: org,
     dates: { start, end },
     text,
-    ...(product ? { disclosure: `${org} developed ${product} and performed this assessment. This is an internal validation, not an independent audit or certification.` } : {}),
+    // Approved wording: change it only with legal sign-off.
+    ...(internal ? { disclosure: `Internal validation: ${internal.product.trim()} is developed by ${internal.developer.trim()}, which also operates ${org}.` } : {}),
     scope: [
       { label: "Pages and screens", items: audit.pages },
       { label: "Roles", items: info.roles },
       { label: "Languages", items: info.languages },
-      { label: "Workflows", items: info.workflows },
+      { label: "Workflows tested end to end", items: info.workflows },
     ],
     setups: info.setups,
     testData: `Generated test records only; no real patient or customer data. Test accounts: ${info.testData.accounts.map((a) => a.trim()).join(", ")}.`,
     methods: { automated: audit.automated, manual: [...audit.manual, ...(info.manualMethods ?? [])] },
-    exclusions: [
-      ...info.exclusions.map((x) => ({ item: x.item, type: EXCLUSION_TYPES[x.type], reason: x.reason, effect: x.effect })),
-      ...audit.blocked.map((b) => ({ ...b, type: "Blocked screen", effect: "Any workflow step on this screen wasn't tested." })),
-    ],
-    signoff: [person("Prepared by", info.preparedBy), ...(info.reviewedBy ? [person("Reviewed and approved by", info.reviewedBy)] : [])],
+    exclusions: info.exclusions.map((x) => ({
+      item: x.screens?.length ? `${x.item} (${x.screens.map((n) => n.trim()).join(", ")})` : x.item,
+      type: EXCLUSION_TYPES[x.type],
+      reason: x.reason,
+      effect: x.effect,
+    })),
+    blocked: audit.blocked,
+    signoff: [person("Preparer", info.preparedBy), person("Second reviewer", info.reviewedBy)],
   };
 }
 
@@ -399,7 +416,8 @@ function toSummaryFinding(f: Finding, screens: ScreenInfo[], targets: AuditTarge
   const title = f.title.replace(/ \(\d+×\)/, "").split(" — ")[0]!;
   return {
     title,
-    group: component ? `component|${component.toLowerCase()}` : f.source === "manual" ? `${f.ruleId}|${title}` : f.ruleId,
+    group: f.issueKey ?? f.ruleId,
+    ...(f.mergedFrom ? { mergedFrom: f.mergedFrom } : {}),
     rule: f.ruleId,
     severity: f.severity,
     reportedBy: REPORTED_BY[f.source ?? ""] ?? f.source ?? "manual",
@@ -463,52 +481,6 @@ function severityFrom(f: Finding): string {
   return src ? `${src.source}: ${src.how}` : `Set by ${f.source}.`;
 }
 
-/** Give every group a stable ID, hashed from what identifies it (rule, check and title, or component). */
-function withIds(findings: SummaryFinding[]): SummaryFinding[] {
-  const taken = new Map<string, string>();
-  const idFor = (group: string) => {
-    for (let len = 6; ; len += 2) {
-      const id = `F-${createHash("sha1").update(group).digest("hex").slice(0, len).toUpperCase()}`;
-      const owner = taken.get(id);
-      if (!owner || owner === group) {
-        taken.set(id, group);
-        return id;
-      }
-    }
-  };
-  return findings.map((f) => ({ ...f, id: idFor(f.group) }));
-}
-
-const CHECKS = new Map(MANUAL_CHECKLIST.map((i) => [i.id, i]));
-
-/**
- * A check a tester failed without describing the problem ("Inputs are missing a label")
- * is the same problem as the scan rule for that check ("Text input has no accessible
- * label"), so it joins that rule's group instead of being listed twice. A scan rule
- * belongs to a check when its main criterion is one of the check's. Findings testers
- * described stay separate, so their wording isn't lost.
- */
-export function mergeManualIntoScan(findings: SummaryFinding[]): SummaryFinding[] {
-  const rules = new Map<string, { primary: string; n: number; rank: number }>();
-  for (const f of findings) {
-    if (f.rule.startsWith("manual:") || !f.wcag[0]) continue;
-    const r = rules.get(f.group) ?? { primary: f.wcag[0], n: 0, rank: SEVERITY_RANK[f.severity] };
-    r.n++;
-    r.rank = Math.min(r.rank, SEVERITY_RANK[f.severity]);
-    rules.set(f.group, r);
-  }
-  // The most severe matching rule, then the most widespread, so merging never raises a minor rule's severity.
-  const better = (a: { n: number; rank: number }, b?: { n: number; rank: number }) => !b || a.rank < b.rank || (a.rank === b.rank && a.n > b.n);
-  const merged = findings.map((f) => {
-    const check = CHECKS.get(f.rule.replace(/^manual:/, ""));
-    if (!f.rule.startsWith("manual:") || !check || f.component || f.title !== check.failTitle) return f;
-    let best: string | undefined;
-    for (const [group, r] of rules) if (check.wcag.includes(r.primary) && better(r, best ? rules.get(best) : undefined)) best = group;
-    return best ? { ...f, group: best } : f;
-  });
-  // The scan finding leads its group, so the group keeps the scan's title, description, and fix.
-  return [...merged.filter((f) => !f.rule.startsWith("manual:")), ...merged.filter((f) => f.rule.startsWith("manual:"))];
-}
 
 function keyTakeaway(findings: SummaryFinding[], counts: Record<Severity, number>, platforms: string): string {
   if (findings.length === 0) return `No accessibility issues found so far on ${platforms}. Finish the manual checklist before drawing any conclusion about conformance.`;
@@ -580,3 +552,127 @@ export function renderSummaryPdf(jsonPath: string, pdfPath: string, pdfuaPython?
     });
   });
 }
+
+// ---------- what keeps the PDF from being built ----------
+
+/** The fields every finding record needs (lawyer review, item 6), in the order the PDF prints them. */
+const RECORD_FIELDS = [
+  ["step", "workflow step"],
+  ["role", "role"],
+  ["setup", "setup (browser + assistive technology)"],
+  ["task", "affected task"],
+  ["expected", "expected behavior"],
+  ["evidence", "evidence"],
+  ["why", "severity rationale"],
+  ["fix", "fix (in words; a rule's documentation link isn't a fix)"],
+  ["owner", "owner"],
+] as const;
+type RecordField = (typeof RECORD_FIELDS)[number][0];
+
+export interface RecordProblem {
+  id: string;
+  title: string;
+  pages: string[];
+  wcag: string[];
+  /** Report fields with nothing recorded. */
+  missing: RecordField[];
+  /** Mapping and title problems, in plain words. */
+  problems: string[];
+}
+
+const isLinkOnly = (s: string) => /^https?:\/\/\S+$/.test(s.trim());
+
+/**
+ * Each issue whose record is incomplete or whose WCAG mapping needs a decision.
+ * Checked on the records as the PDF prints them, so automated findings get credit
+ * for what the toolkit fills in (setup, evidence, the tool's severity rating).
+ */
+export function findingRecordProblems(data: SummaryData, edits: FindingEdits = {}): RecordProblem[] {
+  const groups = new Map<string, SummaryFinding[]>();
+  for (const f of data.findings) {
+    const list = groups.get(f.id!);
+    if (list) list.push(f);
+    else groups.set(f.id!, [f]);
+  }
+  const out: RecordProblem[] = [];
+  for (const [id, items] of groups) {
+    const lead = items[0]!;
+    const has = (k: RecordField): boolean => {
+      if (k === "fix") return items.some((f) => !!f.remediation?.trim() && !isLinkOnly(f.remediation));
+      // A tool's own rating is its rationale; a tester's finding needs the tester's reason.
+      if (k === "why") return items.some((f) => !!f.details?.why?.trim() || f.reportedBy !== "manual");
+      return items.some((f) => !!f.details?.[k]?.trim());
+    };
+    const wcag = [...new Set(items.flatMap((f) => f.wcag))];
+    const edit = edits[id];
+    const confirmed = Array.isArray(edit?.wcag) && edit.wcag.length > 0;
+    // Each finding against its own mapping: an issue can group several logs (a component's).
+    const problems = !wcag.length
+      ? wcagMappingProblems({ wcag, text: "", confirmed })
+      : [
+          ...new Set(
+            items.flatMap((f) =>
+              f.wcag.length || confirmed
+                ? wcagMappingProblems({ wcag: f.wcag, text: `${f.title}. ${f.description}`, confirmed })
+                : [`has a log with no WCAG criterion ("${f.title}"). Add one in the checklist ([x.y.z] after its text), set "wcag" for the whole issue, or move it out with "backlog".`],
+            ),
+          ),
+        ];
+    if (items.every((f) => isVagueTitle({ ruleId: f.rule, title: f.title }))) problems.push('has the checklist\'s generic title. Add a "title" that says what fails and where.');
+    const missing = RECORD_FIELDS.map(([k]) => k).filter((k) => !has(k));
+    if (missing.length || problems.length)
+      out.push({ id, title: lead.component ? `'${lead.component}' component` : lead.title, pages: [...new Set(items.flatMap((f) => f.pages))], wcag, missing, problems });
+  }
+  const rank: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  const sev = (id: string) => Math.min(...groups.get(id)!.map((f) => rank[f.severity]));
+  return out.sort((a, b) => sev(a.id) - sev(b.id) || a.id.localeCompare(b.id));
+}
+
+/** Blocked marks that should be exclusions: Blocked is only for in-scope pages testers couldn't reach (lawyer review, item 4). */
+export function blockedMisuseProblems(blocked: Array<{ screen: string; reasons: string[] }>): string[] {
+  return blocked
+    .filter((b) => b.reasons.some((r) => /legacy|feature[- ]?flag/i.test(r)))
+    .map(
+      (b) =>
+        `${b.screen} is marked Blocked (${b.reasons.join("; ")}), but Blocked is only for in-scope pages testers couldn't reach. ` +
+        `Add it to an exclusion's "screens" in report-info.json (type "legacy" or "feature-flag", with its effect on the tested workflows) and remove its Blocked line.`,
+    );
+}
+
+const RECORD_FIELD_LABEL: Record<RecordField, string> = Object.fromEntries(RECORD_FIELDS) as Record<RecordField, string>;
+
+/** One line per problem issue, for the terminal. */
+export function formatRecordProblem(p: RecordProblem): string {
+  const parts = [...p.problems.map((x) => `WCAG ${p.wcag.join(", ") || "—"} ${x}`.replace(/^WCAG — has/, "Has"))];
+  if (p.missing.length) parts.push(`missing: ${p.missing.map((k) => RECORD_FIELD_LABEL[k]).join(", ")}`);
+  return `${p.id} ${p.title}: ${parts.join("; ")}`;
+}
+
+/**
+ * finding-edits.json with a fill-in entry for every problem issue: blanks for what's
+ * missing, and an "_about" note (title, pages, what's needed). Values testers already
+ * entered are kept; "_about" is dropped from issues that no longer have problems.
+ */
+export function findingEditsTemplate(edits: FindingEdits, problems: RecordProblem[]): FindingEdits {
+  const out: FindingEdits = {};
+  for (const [id, e] of Object.entries(edits)) {
+    const { _about: _drop, ...rest } = e;
+    out[id] = rest;
+  }
+  for (const p of problems) {
+    const e = { ...out[p.id] };
+    if (p.problems.some((x) => x.includes("generic title")) && e.title === undefined) e.title = "";
+    if (p.problems.some((x) => x.includes('"wcag"') || x.includes("criterion")) && e.wcag === undefined) e.wcag = [];
+    for (const k of p.missing) if (e[k] === undefined) e[k] = "";
+    e._about = {
+      title: p.title,
+      wcag: p.wcag,
+      pages: p.pages.length > 3 ? [...p.pages.slice(0, 3), `+ ${p.pages.length - 3} more`] : p.pages,
+      needs: [...p.problems, ...p.missing.map((k) => `${k}: ${RECORD_FIELD_LABEL[k]}`)],
+    };
+    out[p.id] = e;
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export { FINDING_EDITS_FILE };

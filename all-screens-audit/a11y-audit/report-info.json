@@ -1,0 +1,52 @@
+{
+  "organization": "BlueTread",
+  "internal": null,
+  "dates": {
+    "start": "",
+    "end": ""
+  },
+  "build": "",
+  "environment": "",
+  "roles": [
+    ""
+  ],
+  "languages": [
+    ""
+  ],
+  "workflows": [
+    ""
+  ],
+  "setups": [
+    {
+      "platform": "",
+      "browser": "",
+      "assistiveTech": ""
+    }
+  ],
+  "manualMethods": [],
+  "testData": {
+    "generatedOnly": null,
+    "accounts": [
+      ""
+    ],
+    "allow": []
+  },
+  "exclusions": [
+    {
+      "item": "",
+      "type": "",
+      "reason": "",
+      "effect": ""
+    }
+  ],
+  "preparedBy": {
+    "name": "",
+    "role": "",
+    "date": ""
+  },
+  "reviewedBy": {
+    "name": "",
+    "role": "",
+    "date": ""
+  }
+}
