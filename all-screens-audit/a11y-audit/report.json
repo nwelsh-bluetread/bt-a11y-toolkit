@@ -1,23 +1,29 @@
 {
-  "generatedAt": "2026-12-14T20:27:53.914Z",
+  "generatedAt": "2026-12-15T19:34:18.515Z",
   "platform": "web",
   "targetLevel": "AA",
-  "overallScore": 74,
+  "overallScore": 84,
   "counts": {
-    "critical": 1,
+    "critical": 0,
     "high": 2,
     "medium": 3,
     "low": 0
   },
   "wcag": {
-    "A": 0,
-    "AA": 25
+    "A": 92,
+    "AA": 87
   },
   "categories": [
     {
       "category": "Semantics",
-      "score": 70,
+      "score": 55,
       "severity": "high",
+      "findingCount": 3
+    },
+    {
+      "category": "Layout & Zoom",
+      "score": 70,
+      "severity": "medium",
       "findingCount": 2
     },
     {
@@ -27,63 +33,20 @@
       "findingCount": 1
     },
     {
-      "category": "Images/Icons",
+      "category": "Content",
       "score": 85,
-      "severity": "critical",
-      "findingCount": 1
-    },
-    {
-      "category": "Typography",
-      "score": 85,
-      "severity": "medium",
-      "findingCount": 1
-    },
-    {
-      "category": "Navigation",
-      "score": 85,
-      "severity": "medium",
+      "severity": "high",
       "findingCount": 1
     }
   ],
   "topIssues": [
-    "Images must have alternative text (1)",
-    "Elements must meet minimum color contrast ratio thresholds (1)",
     "<html> element must have a lang attribute (1)",
-    "Document should have one main landmark (1)",
-    "Page should contain a level-one heading (1)"
+    "Hover state on buttons, #005A52 over #00756A (1)",
+    "Language is missing (1)",
+    "`<html>` element does not have a `[lang]` attribute (1)",
+    "Skip link doesn't move focus (1)"
   ],
   "findings": [
-    {
-      "ruleId": "axe:color-contrast",
-      "title": "Elements must meet minimum color contrast ratio thresholds",
-      "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
-      "severity": "high",
-      "wcag": [
-        {
-          "id": "1.4.3",
-          "name": "Contrast (Minimum)",
-          "level": "AA"
-        }
-      ],
-      "category": "Contrast",
-      "source": "axe",
-      "platforms": [
-        "web"
-      ],
-      "nodeId": ".eun-marker-container-value > a",
-      "remediation": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
-      "evidence": {
-        "ruleId": "color-contrast",
-        "impact": "serious",
-        "affectedElements": 3,
-        "selectors": [
-          ".eun-marker-container-value > a",
-          ".container-main-policy-message > a",
-          ".container-main-footer > a"
-        ],
-        "page": "https://allscreensaccessibility.com/"
-      }
-    },
     {
       "ruleId": "axe:html-has-lang",
       "title": "<html> element must have a lang attribute",
@@ -102,7 +65,7 @@
         "web"
       ],
       "nodeId": "html",
-      "remediation": "https://dequeuniversity.com/rules/axe/4.14/html-has-lang?application=playwright",
+      "remediation": "Set the site's language to English (US) in Webflow so every page's <html> element has lang=\"en-US\". Re-check all three pages after publishing.",
       "evidence": {
         "ruleId": "html-has-lang",
         "impact": "serious",
@@ -111,106 +74,221 @@
           "html"
         ],
         "page": "https://allscreensaccessibility.com/"
+      },
+      "issueKey": "axe:html-has-lang",
+      "details": {
+        "step": "Read the home page, including How we score and the FAQ: page load (affects every page)",
+        "role": "Visitor (no sign-in)",
+        "task": "Hearing page content read in the right language and pronunciation",
+        "expected": "Every page's <html> element declares the page language (lang=\"en-US\"), so screen readers use an English voice and pronunciation",
+        "owner": "owner"
       }
     },
     {
-      "ruleId": "axe:image-alt",
-      "title": "Images must have alternative text",
-      "description": "Ensure <img> elements have alternative text or a role of none or presentation",
-      "severity": "critical",
+      "ruleId": "lighthouse:html-has-lang",
+      "title": "`<html>` element does not have a `[lang]` attribute",
+      "description": "If a page doesn't specify a `lang` attribute, a screen reader assumes that the page is in the default language that the user chose when setting up the screen reader. If the page isn't actually in the default language, then the screen reader might not announce the page's text correctly. [Learn more about the `lang` attribute](https://dequeuniversity.com/rules/axe/4.12/html-has-lang).",
+      "severity": "medium",
       "wcag": [
         {
-          "id": "1.1.1",
-          "name": "Non-text Content",
+          "id": "3.1.1",
+          "name": "Language of Page",
           "level": "A"
         }
       ],
-      "category": "Images/Icons",
-      "source": "axe",
-      "platforms": [
-        "web"
-      ],
-      "nodeId": ".org-logo > img",
-      "remediation": "https://dequeuniversity.com/rules/axe/4.14/image-alt?application=playwright",
-      "evidence": {
-        "ruleId": "image-alt",
-        "impact": "critical",
-        "affectedElements": 3,
-        "selectors": [
-          ".org-logo > img",
-          ".icon-container > img",
-          ".container-footer-logo > img"
-        ],
-        "page": "https://allscreensaccessibility.com/"
-      }
-    },
-    {
-      "ruleId": "axe:landmark-one-main",
-      "title": "Document should have one main landmark",
-      "description": "Ensure the document has a main landmark",
-      "severity": "medium",
-      "wcag": [],
       "category": "Semantics",
-      "source": "axe",
+      "source": "lighthouse",
       "platforms": [
         "web"
       ],
-      "nodeId": "html",
-      "remediation": "https://dequeuniversity.com/rules/axe/4.14/landmark-one-main?application=playwright",
+      "nodeId": "html.w-mod-js",
       "evidence": {
-        "ruleId": "landmark-one-main",
-        "impact": "moderate",
+        "auditId": "html-has-lang",
         "affectedElements": 1,
         "selectors": [
-          "html"
-        ],
-        "page": "https://allscreensaccessibility.com/"
+          "html.w-mod-js"
+        ]
+      },
+      "issueKey": "axe:html-has-lang",
+      "mergedFrom": "F-3C6230",
+      "remediation": "Set the site's language to English (US) in Webflow so every page's <html> element has lang=\"en-US\". Re-check all three pages after publishing.",
+      "details": {
+        "step": "Read the home page, including How we score and the FAQ: page load (affects every page)",
+        "role": "Visitor (no sign-in)",
+        "task": "Hearing page content read in the right language and pronunciation",
+        "expected": "Every page's <html> element declares the page language (lang=\"en-US\"), so screen readers use an English voice and pronunciation",
+        "owner": "owner"
       }
     },
     {
-      "ruleId": "axe:page-has-heading-one",
-      "title": "Page should contain a level-one heading",
-      "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+      "ruleId": "kb-skip-link-broken",
+      "title": "Skip link doesn't move focus",
+      "description": "“Skip to main content” is there, but after activating it the next Tab didn't land in its target, so keyboard users still have to Tab through everything before it.",
       "severity": "medium",
-      "wcag": [],
-      "category": "Typography",
-      "source": "axe",
+      "wcag": [
+        {
+          "id": "2.4.1",
+          "name": "Bypass Blocks",
+          "level": "A"
+        }
+      ],
+      "remediation": "Point the link at the main content's id and make the target focusable (tabindex=\"-1\" on <main>), or move focus to it in script.",
       "platforms": [
         "web"
       ],
-      "nodeId": "html",
-      "remediation": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
+      "source": "keyboard",
       "evidence": {
-        "ruleId": "page-has-heading-one",
-        "impact": "moderate",
-        "affectedElements": 1,
-        "selectors": [
-          "html"
-        ],
-        "page": "https://allscreensaccessibility.com/"
+        "page": "https://allscreensaccessibility.com/",
+        "results": "a11y-audit/keyboard/results/page-allscreensaccessibility-com.json",
+        "needsReview": true
+      },
+      "issueKey": "kb-skip-link-broken",
+      "details": {
+        "step": "Read the home page: first Tab press on page load",
+        "role": "Visitor (no sign-in)",
+        "task": "Skipping past the repeated header and navigation to the main content with the keyboard",
+        "expected": "Pressing Enter on the skip link moves keyboard focus to the start of the main content",
+        "evidence": "evidence",
+        "owner": "owner"
       }
     },
     {
-      "ruleId": "axe:region",
-      "title": "All page content should be contained by landmarks",
-      "description": "Ensure all page content is contained by landmarks",
-      "severity": "medium",
-      "wcag": [],
-      "category": "Navigation",
-      "source": "axe",
+      "ruleId": "manual:contrast",
+      "title": "Hover state on buttons, #005A52 over #00756A",
+      "description": "Hover state on buttons, #005A52 over #00756A",
+      "severity": "high",
+      "wcag": [
+        {
+          "id": "1.4.3",
+          "name": "Contrast (Minimum)",
+          "level": "AA"
+        },
+        {
+          "id": "1.4.11",
+          "name": "Non-text Contrast",
+          "level": "AA"
+        }
+      ],
+      "nodeId": "/",
       "platforms": [
         "web"
       ],
-      "nodeId": ".container",
-      "remediation": "https://dequeuniversity.com/rules/axe/4.14/region?application=playwright",
+      "category": "Contrast",
+      "source": "manual",
       "evidence": {
-        "ruleId": "region",
-        "impact": "moderate",
-        "affectedElements": 1,
-        "selectors": [
-          ".container"
-        ],
-        "page": "https://allscreensaccessibility.com/"
+        "page": "/"
+      },
+      "issueKey": "manual:contrast|Hover state on buttons, #005A52 over #00756A",
+      "remediation": "Change the hover style so text and background contrast at least 4.5:1, for example white text on #005A52 (8.1:1) or white on #00756A (5.6:1).",
+      "details": {
+        "step": "Read the home page: hovering the buttons (Book a discovery call, Get a sample report)",
+        "role": "Visitor (no sign-in)",
+        "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology)",
+        "task": "Reading a button's label while pointing at it",
+        "expected": "Button text keeps at least 4.5:1 contrast with its background when hovered",
+        "evidence": "evidence",
+        "why": "High: the button label becomes nearly unreadable on hover (1.45:1, against the 4.5:1 minimum) on the site's main calls to action.",
+        "owner": "owner"
+      }
+    },
+    {
+      "ruleId": "manual:resize-text",
+      "title": "'Built for' section overflows",
+      "description": "'Built for' section overflows",
+      "severity": "medium",
+      "wcag": [
+        {
+          "id": "1.4.4",
+          "name": "Resize Text",
+          "level": "AA"
+        }
+      ],
+      "nodeId": "/",
+      "platforms": [
+        "web"
+      ],
+      "category": "Layout & Zoom",
+      "source": "manual",
+      "evidence": {
+        "page": "/"
+      },
+      "issueKey": "manual:resize-text|'Built for' section overflows",
+      "remediation": "Let the 'Built for' section's containers grow with their content: remove fixed heights and overflow: hidden, and use min-height or auto so text wraps instead of clipping.",
+      "details": {
+        "step": "Read the home page: the 'Built for' section",
+        "role": "Visitor (no sign-in)",
+        "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology), browser zoom 200%",
+        "task": "Reading the 'Built for' section",
+        "expected": "At 200% zoom, all text in the section stays visible without being cut off or overlapping",
+        "evidence": "evidence",
+        "why": "Medium: text in one section is cut off at 200% zoom; the rest of the page and the main tasks still work.",
+        "owner": "owner"
+      }
+    },
+    {
+      "ruleId": "manual:text-spacing",
+      "title": "'Built for' section overflows",
+      "description": "'Built for' section overflows",
+      "severity": "medium",
+      "wcag": [
+        {
+          "id": "1.4.12",
+          "name": "Text Spacing",
+          "level": "AA"
+        }
+      ],
+      "nodeId": "/",
+      "platforms": [
+        "web"
+      ],
+      "category": "Layout & Zoom",
+      "source": "manual",
+      "evidence": {
+        "page": "/"
+      },
+      "issueKey": "manual:text-spacing|'Built for' section overflows",
+      "remediation": "Same fix as the 200% zoom issue: remove fixed heights and overflow: hidden on the 'Built for' containers so they grow with the text.",
+      "details": {
+        "step": "Read the home page: the 'Built for' section",
+        "role": "Visitor (no sign-in)",
+        "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology), text-spacing bookmarklet",
+        "task": "Reading the 'Built for' section",
+        "expected": "With increased line, paragraph, letter and word spacing, all text in the section stays visible without being cut off or overlapping",
+        "evidence": "evidence",
+        "why": "Medium: text in one section is cut off with increased text spacing; the rest of the page and the main tasks still work.",
+        "owner": "owner"
+      }
+    },
+    {
+      "ruleId": "manual:language",
+      "title": "Language is missing",
+      "description": "Language is missing",
+      "severity": "high",
+      "wcag": [
+        {
+          "id": "3.1.1",
+          "name": "Language of Page",
+          "level": "A"
+        }
+      ],
+      "nodeId": "App-wide",
+      "platforms": [
+        "web"
+      ],
+      "category": "Content",
+      "source": "manual",
+      "evidence": {
+        "page": "App-wide"
+      },
+      "issueKey": "axe:html-has-lang",
+      "mergedFrom": "F-43F8FA",
+      "remediation": "Set the site's language to English (US) in Webflow so every page's <html> element has lang=\"en-US\". Re-check all three pages after publishing.",
+      "details": {
+        "step": "Read the home page, including How we score and the FAQ: page load (affects every page)",
+        "role": "Visitor (no sign-in)",
+        "task": "Hearing page content read in the right language and pronunciation",
+        "expected": "Every page's <html> element declares the page language (lang=\"en-US\"), so screen readers use an English voice and pronunciation",
+        "owner": "owner"
       }
     }
   ],
@@ -227,10 +305,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "fail",
-            "findings": 1,
+            "status": "pass",
+            "findings": 0,
             "sources": [
-              "axe"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -244,10 +323,13 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "na",
             "findings": 0,
-            "sources": [],
-            "unreviewed": 0
+            "sources": [
+              "manual"
+            ],
+            "unreviewed": 0,
+            "reason": "No audio/video in the app"
           }
         },
         "notes": []
@@ -259,12 +341,14 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "na",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
-            "unreviewed": 0
+            "unreviewed": 0,
+            "reason": "No audio/video in the app"
           }
         },
         "notes": []
@@ -276,10 +360,13 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "na",
             "findings": 0,
-            "sources": [],
-            "unreviewed": 0
+            "sources": [
+              "manual"
+            ],
+            "unreviewed": 0,
+            "reason": "No audio/video in the app"
           }
         },
         "notes": []
@@ -291,10 +378,13 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "na",
             "findings": 0,
-            "sources": [],
-            "unreviewed": 0
+            "sources": [
+              "manual"
+            ],
+            "unreviewed": 0,
+            "reason": "No audio/video in the app"
           }
         },
         "notes": []
@@ -306,10 +396,13 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "na",
             "findings": 0,
-            "sources": [],
-            "unreviewed": 0
+            "sources": [
+              "manual"
+            ],
+            "unreviewed": 0,
+            "reason": "No audio/video in the app"
           }
         },
         "notes": []
@@ -321,10 +414,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -338,9 +432,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -353,9 +449,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -368,10 +466,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -385,10 +484,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -402,10 +502,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -419,12 +520,14 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "na",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
-            "unreviewed": 0
+            "unreviewed": 0,
+            "reason": "No audio/video in the app"
           }
         },
         "notes": []
@@ -439,9 +542,9 @@
             "status": "fail",
             "findings": 1,
             "sources": [
-              "axe"
+              "manual"
             ],
-            "unreviewed": 1
+            "unreviewed": 0
           }
         },
         "notes": []
@@ -453,10 +556,10 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
-            "findings": 0,
+            "status": "fail",
+            "findings": 1,
             "sources": [
-              "scan"
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -470,9 +573,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -485,9 +590,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -500,12 +607,12 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "pass",
-            "findings": 0,
+            "status": "fail",
+            "findings": 1,
             "sources": [
               "manual"
             ],
-            "unreviewed": 1
+            "unreviewed": 0
           }
         },
         "notes": []
@@ -517,10 +624,10 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
-            "findings": 0,
+            "status": "fail",
+            "findings": 1,
             "sources": [
-              "scan"
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -534,9 +641,11 @@
         "principle": "Perceivable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -549,10 +658,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -566,10 +676,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -583,9 +694,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -598,12 +711,14 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "na",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
-            "unreviewed": 0
+            "unreviewed": 0,
+            "reason": "Marked not applicable by testers"
           }
         },
         "notes": []
@@ -615,12 +730,14 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "na",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
-            "unreviewed": 0
+            "unreviewed": 0,
+            "reason": "No animation in the app"
           }
         },
         "notes": []
@@ -632,9 +749,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -647,10 +766,10 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
-            "findings": 0,
+            "status": "fail",
+            "findings": 1,
             "sources": [
-              "scan"
+              "keyboard"
             ],
             "unreviewed": 0
           }
@@ -664,10 +783,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -681,10 +801,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -698,10 +819,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -715,9 +837,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -730,9 +854,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -745,10 +871,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -762,10 +889,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -779,9 +907,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -794,9 +924,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -809,10 +941,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -826,10 +959,13 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "na",
             "findings": 0,
-            "sources": [],
-            "unreviewed": 0
+            "sources": [
+              "manual"
+            ],
+            "unreviewed": 0,
+            "reason": "Marked not applicable by testers"
           }
         },
         "notes": []
@@ -841,9 +977,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -856,10 +994,11 @@
         "principle": "Operable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -874,9 +1013,11 @@
         "byTarget": {
           "web": {
             "status": "fail",
-            "findings": 1,
+            "findings": 3,
             "sources": [
-              "axe"
+              "axe",
+              "lighthouse",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -890,12 +1031,14 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "na",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
-            "unreviewed": 0
+            "unreviewed": 0,
+            "reason": "Marked not applicable by testers"
           }
         },
         "notes": []
@@ -907,9 +1050,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -922,9 +1067,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -937,9 +1084,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -952,9 +1101,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -967,9 +1118,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -982,9 +1135,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -997,10 +1152,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -1014,9 +1170,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -1029,9 +1187,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -1044,9 +1204,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -1059,9 +1221,11 @@
         "principle": "Understandable",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -1074,10 +1238,11 @@
         "principle": "Robust",
         "byTarget": {
           "web": {
-            "status": "scan-clear",
+            "status": "pass",
             "findings": 0,
             "sources": [
-              "scan"
+              "scan",
+              "manual"
             ],
             "unreviewed": 0
           }
@@ -1091,9 +1256,11 @@
         "principle": "Robust",
         "byTarget": {
           "web": {
-            "status": "not-tested",
+            "status": "pass",
             "findings": 0,
-            "sources": [],
+            "sources": [
+              "manual"
+            ],
             "unreviewed": 0
           }
         },
@@ -1103,12 +1270,12 @@
     "outOfScope": 31,
     "summary": {
       "web": {
-        "fail": 3,
-        "pass": 1,
-        "na": 0,
+        "fail": 6,
+        "pass": 39,
+        "na": 10,
         "blocked": 0,
-        "scan-clear": 23,
-        "not-tested": 28,
+        "scan-clear": 0,
+        "not-tested": 0,
         "not-applicable": 0
       }
     }

@@ -1,0 +1,542 @@
+{
+  "title": "AllScreens Accessibility",
+  "auditDate": "2026-12-15",
+  "generated": "2026-12-15T19:34:18.546Z",
+  "targetLevel": "AA",
+  "scope": "1 page · Web",
+  "pageNoun": "page",
+  "preparedBy": "BlueTread",
+  "overallScore": 84,
+  "scoreFormula": "The score starts at 100 and subtracts 10 for each critical issue, 5 for each high, 2 for each medium and 0.5 for each low. Each unique issue counts once, at its worst severity, however many pages or tools reported it. It can't go below 0. Excluded items and blocked screens weren't tested, so they add no issues and don't change the score; they're listed as untested.",
+  "scopeFingerprint": "98f3e017f1f9439bba9f3334eb9c43c5f85997123c57067e135da9e60b790d0d",
+  "wcagVersion": "2.2",
+  "build": "Live site as tested on 2026-12-15",
+  "levelPassing": {
+    "A": 92,
+    "AA": 87
+  },
+  "severityGuide": {
+    "note": "WCAG has no severity scale, it only says pass or fail. A criterion fails if it has any finding, whatever the severity. Severity sets the order to fix things in and how much each finding lowers the score. This is up to the engineer's judgement.",
+    "levels": {
+      "critical": "Blocks the task: someone can't finish it at all (ex: font scaling turned off app-wide).",
+      "high": "A major barrier that's hard to work around (ex: a button with no name, a field with no label).",
+      "medium": "A real problem with a workaround (ex: a button that doesn't announce its role).",
+      "low": "Minor friction (ex: header text not marked as a heading)."
+    },
+    "sources": [
+      {
+        "source": "axe (web)",
+        "how": "axe's own impact rating: critical → Critical, serious → High, moderate → Medium, minor → Low."
+      },
+      {
+        "source": "Lighthouse (web)",
+        "how": "A fixed severity for each Lighthouse audit, set by the toolkit."
+      },
+      {
+        "source": "Manual testing",
+        "how": "The severity the engineer chose."
+      }
+    ]
+  },
+  "keyTakeaway": "2 high-severity issues create barriers on Web. Fix first: <html> element must have a lang attribute.",
+  "principleSummaries": {
+    "P": "Most serious: 1.4.3 Contrast (Minimum)",
+    "O": "Most serious: 2.4.1 Bypass Blocks",
+    "U": "Most serious: 3.1.1 Language of Page"
+  },
+  "findings": [
+    {
+      "title": "<html> element must have a lang attribute",
+      "group": "axe:html-has-lang",
+      "rule": "axe:html-has-lang",
+      "severity": "high",
+      "reportedBy": "axe",
+      "wcag": [
+        "3.1.1"
+      ],
+      "pages": [
+        "https://allscreensaccessibility.com/"
+      ],
+      "element": "html",
+      "description": "Ensure every HTML document has a lang attribute",
+      "remediation": "Set the site's language to English (US) in Webflow so every page's <html> element has lang=\"en-US\". Re-check all three pages after publishing.",
+      "details": {
+        "step": "Read the home page, including How we score and the FAQ: page load (affects every page)",
+        "role": "Visitor (no sign-in)",
+        "task": "Hearing page content read in the right language and pronunciation",
+        "expected": "Every page's <html> element declares the page language (lang=\"en-US\"), so screen readers use an English voice and pronunciation",
+        "owner": "owner",
+        "setup": "axe-core (automated)",
+        "evidence": "Element html on https://allscreensaccessibility.com/"
+      },
+      "severityFrom": "axe (web): axe's own impact rating: critical → Critical, serious → High, moderate → Medium, minor → Low.",
+      "retest": "Not retested",
+      "id": "F-2CD0E1"
+    },
+    {
+      "title": "`<html>` element does not have a `[lang]` attribute",
+      "group": "axe:html-has-lang",
+      "mergedFrom": "F-3C6230",
+      "rule": "lighthouse:html-has-lang",
+      "severity": "medium",
+      "reportedBy": "lighthouse",
+      "wcag": [
+        "3.1.1"
+      ],
+      "pages": [
+        "html.w-mod-js"
+      ],
+      "description": "If a page doesn't specify a `lang` attribute, a screen reader assumes that the page is in the default language that the user chose when setting up the screen reader. If the page isn't actually in the default language, then the screen reader might not announce the page's text correctly. [Learn more about the `lang` attribute](https://dequeuniversity.com/rules/axe/4.12/html-has-lang).",
+      "remediation": "Set the site's language to English (US) in Webflow so every page's <html> element has lang=\"en-US\". Re-check all three pages after publishing.",
+      "details": {
+        "step": "Read the home page, including How we score and the FAQ: page load (affects every page)",
+        "role": "Visitor (no sign-in)",
+        "task": "Hearing page content read in the right language and pronunciation",
+        "expected": "Every page's <html> element declares the page language (lang=\"en-US\"), so screen readers use an English voice and pronunciation",
+        "owner": "owner",
+        "setup": "Lighthouse (automated, headless Chrome)",
+        "evidence": "Element html.w-mod-js"
+      },
+      "severityFrom": "Lighthouse (web): A fixed severity for each Lighthouse audit, set by the toolkit.",
+      "retest": "Not retested",
+      "id": "F-2CD0E1"
+    },
+    {
+      "title": "Skip link doesn't move focus",
+      "group": "kb-skip-link-broken",
+      "rule": "kb-skip-link-broken",
+      "severity": "medium",
+      "reportedBy": "keyboard test",
+      "wcag": [
+        "2.4.1"
+      ],
+      "pages": [
+        "https://allscreensaccessibility.com/"
+      ],
+      "description": "“Skip to main content” is there, but after activating it the next Tab didn't land in its target, so keyboard users still have to Tab through everything before it.",
+      "remediation": "Point the link at the main content's id and make the target focusable (tabindex=\"-1\" on <main>), or move focus to it in script.",
+      "details": {
+        "step": "Read the home page: first Tab press on page load",
+        "role": "Visitor (no sign-in)",
+        "task": "Skipping past the repeated header and navigation to the main content with the keyboard",
+        "expected": "Pressing Enter on the skip link moves keyboard focus to the start of the main content",
+        "evidence": "evidence",
+        "owner": "owner",
+        "setup": "Keyboard test (automated, Chrome)"
+      },
+      "severityFrom": "Set by keyboard.",
+      "retest": "Not retested",
+      "id": "F-E7DC07"
+    },
+    {
+      "title": "Hover state on buttons, #005A52 over #00756A",
+      "group": "manual:contrast|Hover state on buttons, #005A52 over #00756A",
+      "rule": "manual:contrast",
+      "severity": "high",
+      "reportedBy": "manual",
+      "wcag": [
+        "1.4.3",
+        "1.4.11"
+      ],
+      "pages": [
+        "/"
+      ],
+      "description": "Hover state on buttons, #005A52 over #00756A",
+      "remediation": "Change the hover style so text and background contrast at least 4.5:1, for example white text on #005A52 (8.1:1) or white on #00756A (5.6:1).",
+      "details": {
+        "step": "Read the home page: hovering the buttons (Book a discovery call, Get a sample report)",
+        "role": "Visitor (no sign-in)",
+        "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology)",
+        "task": "Reading a button's label while pointing at it",
+        "expected": "Button text keeps at least 4.5:1 contrast with its background when hovered",
+        "evidence": "evidence",
+        "why": "High: the button label becomes nearly unreadable on hover (1.45:1, against the 4.5:1 minimum) on the site's main calls to action.",
+        "owner": "owner"
+      },
+      "severityFrom": "High: the button label becomes nearly unreadable on hover (1.45:1, against the 4.5:1 minimum) on the site's main calls to action.",
+      "retest": "Not retested",
+      "id": "F-4BCFCE"
+    },
+    {
+      "title": "'Built for' section overflows",
+      "group": "manual:resize-text|'Built for' section overflows",
+      "rule": "manual:resize-text",
+      "severity": "medium",
+      "reportedBy": "manual",
+      "wcag": [
+        "1.4.4"
+      ],
+      "pages": [
+        "/"
+      ],
+      "description": "'Built for' section overflows",
+      "remediation": "Let the 'Built for' section's containers grow with their content: remove fixed heights and overflow: hidden, and use min-height or auto so text wraps instead of clipping.",
+      "details": {
+        "step": "Read the home page: the 'Built for' section",
+        "role": "Visitor (no sign-in)",
+        "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology), browser zoom 200%",
+        "task": "Reading the 'Built for' section",
+        "expected": "At 200% zoom, all text in the section stays visible without being cut off or overlapping",
+        "evidence": "evidence",
+        "why": "Medium: text in one section is cut off at 200% zoom; the rest of the page and the main tasks still work.",
+        "owner": "owner"
+      },
+      "severityFrom": "Medium: text in one section is cut off at 200% zoom; the rest of the page and the main tasks still work.",
+      "retest": "Not retested",
+      "id": "F-1B587C"
+    },
+    {
+      "title": "'Built for' section overflows",
+      "group": "manual:text-spacing|'Built for' section overflows",
+      "rule": "manual:text-spacing",
+      "severity": "medium",
+      "reportedBy": "manual",
+      "wcag": [
+        "1.4.12"
+      ],
+      "pages": [
+        "/"
+      ],
+      "description": "'Built for' section overflows",
+      "remediation": "Same fix as the 200% zoom issue: remove fixed heights and overflow: hidden on the 'Built for' containers so they grow with the text.",
+      "details": {
+        "step": "Read the home page: the 'Built for' section",
+        "role": "Visitor (no sign-in)",
+        "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology), text-spacing bookmarklet",
+        "task": "Reading the 'Built for' section",
+        "expected": "With increased line, paragraph, letter and word spacing, all text in the section stays visible without being cut off or overlapping",
+        "evidence": "evidence",
+        "why": "Medium: text in one section is cut off with increased text spacing; the rest of the page and the main tasks still work.",
+        "owner": "owner"
+      },
+      "severityFrom": "Medium: text in one section is cut off with increased text spacing; the rest of the page and the main tasks still work.",
+      "retest": "Not retested",
+      "id": "F-A8E6EE"
+    },
+    {
+      "title": "Language is missing",
+      "group": "axe:html-has-lang",
+      "mergedFrom": "F-43F8FA",
+      "rule": "manual:language",
+      "severity": "high",
+      "reportedBy": "manual",
+      "wcag": [
+        "3.1.1"
+      ],
+      "pages": [
+        "App-wide"
+      ],
+      "description": "Language is missing",
+      "remediation": "Set the site's language to English (US) in Webflow so every page's <html> element has lang=\"en-US\". Re-check all three pages after publishing.",
+      "details": {
+        "step": "Read the home page, including How we score and the FAQ: page load (affects every page)",
+        "role": "Visitor (no sign-in)",
+        "task": "Hearing page content read in the right language and pronunciation",
+        "expected": "Every page's <html> element declares the page language (lang=\"en-US\"), so screen readers use an English voice and pronunciation",
+        "owner": "owner"
+      },
+      "severityFrom": "Tester's judgement; no reason recorded.",
+      "retest": "Not retested",
+      "id": "F-2CD0E1"
+    }
+  ],
+  "quickWins": [],
+  "criteriaResults": {
+    "1.1.1": {
+      "result": "pass"
+    },
+    "1.2.1": {
+      "result": "na",
+      "reason": "No audio/video in the app"
+    },
+    "1.2.2": {
+      "result": "na",
+      "reason": "No audio/video in the app"
+    },
+    "1.2.3": {
+      "result": "na",
+      "reason": "No audio/video in the app"
+    },
+    "1.2.4": {
+      "result": "na",
+      "reason": "No audio/video in the app"
+    },
+    "1.2.5": {
+      "result": "na",
+      "reason": "No audio/video in the app"
+    },
+    "1.3.1": {
+      "result": "pass"
+    },
+    "1.3.2": {
+      "result": "pass"
+    },
+    "1.3.3": {
+      "result": "pass"
+    },
+    "1.3.4": {
+      "result": "pass"
+    },
+    "1.3.5": {
+      "result": "pass"
+    },
+    "1.4.1": {
+      "result": "pass"
+    },
+    "1.4.2": {
+      "result": "na",
+      "reason": "No audio/video in the app"
+    },
+    "1.4.3": {
+      "result": "fail"
+    },
+    "1.4.4": {
+      "result": "fail"
+    },
+    "1.4.5": {
+      "result": "pass"
+    },
+    "1.4.10": {
+      "result": "pass"
+    },
+    "1.4.11": {
+      "result": "fail"
+    },
+    "1.4.12": {
+      "result": "fail"
+    },
+    "1.4.13": {
+      "result": "pass"
+    },
+    "2.1.1": {
+      "result": "pass"
+    },
+    "2.1.2": {
+      "result": "pass"
+    },
+    "2.1.4": {
+      "result": "pass"
+    },
+    "2.2.1": {
+      "result": "na",
+      "reason": "Marked not applicable by testers"
+    },
+    "2.2.2": {
+      "result": "na",
+      "reason": "No animation in the app"
+    },
+    "2.3.1": {
+      "result": "pass"
+    },
+    "2.4.1": {
+      "result": "fail"
+    },
+    "2.4.2": {
+      "result": "pass"
+    },
+    "2.4.3": {
+      "result": "pass"
+    },
+    "2.4.4": {
+      "result": "pass"
+    },
+    "2.4.5": {
+      "result": "pass"
+    },
+    "2.4.6": {
+      "result": "pass"
+    },
+    "2.4.7": {
+      "result": "pass"
+    },
+    "2.4.11": {
+      "result": "pass"
+    },
+    "2.5.1": {
+      "result": "pass"
+    },
+    "2.5.2": {
+      "result": "pass"
+    },
+    "2.5.3": {
+      "result": "pass"
+    },
+    "2.5.4": {
+      "result": "na",
+      "reason": "Marked not applicable by testers"
+    },
+    "2.5.7": {
+      "result": "pass"
+    },
+    "2.5.8": {
+      "result": "pass"
+    },
+    "3.1.1": {
+      "result": "fail"
+    },
+    "3.1.2": {
+      "result": "na",
+      "reason": "Marked not applicable by testers"
+    },
+    "3.2.1": {
+      "result": "pass"
+    },
+    "3.2.2": {
+      "result": "pass"
+    },
+    "3.2.3": {
+      "result": "pass"
+    },
+    "3.2.4": {
+      "result": "pass"
+    },
+    "3.2.6": {
+      "result": "pass"
+    },
+    "3.3.1": {
+      "result": "pass"
+    },
+    "3.3.2": {
+      "result": "pass"
+    },
+    "3.3.3": {
+      "result": "pass"
+    },
+    "3.3.4": {
+      "result": "pass"
+    },
+    "3.3.7": {
+      "result": "pass"
+    },
+    "3.3.8": {
+      "result": "pass"
+    },
+    "4.1.2": {
+      "result": "pass"
+    },
+    "4.1.3": {
+      "result": "pass"
+    }
+  },
+  "levelResults": [
+    {
+      "level": "A",
+      "total": 31,
+      "counts": {
+        "pass": 22,
+        "fail": 2,
+        "na": 7,
+        "platform-na": 0,
+        "not-verified": 0,
+        "blocked": 0
+      }
+    },
+    {
+      "level": "AA",
+      "total": 24,
+      "counts": {
+        "pass": 17,
+        "fail": 4,
+        "na": 3,
+        "platform-na": 0,
+        "not-verified": 0,
+        "blocked": 0
+      }
+    }
+  ],
+  "conformance": {
+    "level": "AA",
+    "pass": 39,
+    "applicable": 45,
+    "conformant": false,
+    "text": "WCAG conformance is all or nothing. To conform to Level AA, every applicable Level A and AA criterion must pass. There is no partial pass. Criteria that are not applicable count as met. So far 39 of 45 applicable criteria passed under the stated conditions; 6 failed.",
+    "scoreNote": "The accessibility score is not a pass mark. It measures how many issues remain, weighted by severity, so it can be 0 when a few shared fixes would clear most failures, or in the 90s while one failure still blocks conformance."
+  },
+  "statement": {
+    "kind": "internal",
+    "organization": "BlueTread",
+    "dates": {
+      "start": "2026-12-14",
+      "end": "2026-12-15"
+    },
+    "text": "Between December 14, 2026 and December 15, 2026, BlueTread assessed Live site as tested on 2026-12-15 (production, https://allscreensaccessibility.com) against WCAG 2.2 Level AA for the pages, roles, languages and workflows in Table 1. Table 2 identifies the browser and assistive-technology combinations used, manual and automated methods, and exclusions. Findings describe the conditions observed. Untested functions and later releases require separate assessment. This report provides technical findings for the stated scope. It provides no legal opinion or certification.",
+    "disclosure": "Internal validation: AllScreens Accessibility website is developed by BLUE TREAD L.L.C., which also operates BlueTread.",
+    "scope": [
+      {
+        "label": "Pages and screens",
+        "items": [
+          "https://allscreensaccessibility.com/"
+        ]
+      },
+      {
+        "label": "Roles",
+        "items": [
+          "Visitor (no sign-in)"
+        ]
+      },
+      {
+        "label": "Languages",
+        "items": [
+          "English (US)"
+        ]
+      },
+      {
+        "label": "Workflows tested end to end",
+        "items": [
+          "Read the home page, including How we score and the FAQ",
+          "Book a discovery call (form)",
+          "Request the sample report (form)",
+          "Read the privacy policy and terms of use"
+        ]
+      }
+    ],
+    "setups": [
+      {
+        "platform": "macOS 26.6.2",
+        "browser": "Google Chrome 118.0.5993.90",
+        "assistiveTech": "Keyboard, VoiceOver (macOS), Voice Control"
+      }
+    ],
+    "testData": "Generated test records only; no real patient or customer data. Test accounts: N/a.",
+    "methods": {
+      "automated": [
+        "axe-core (run 2026-12-15)",
+        "Lighthouse (run 2026-12-15)",
+        "Keyboard tests (automated) (run 2026-12-15)"
+      ],
+      "manual": [
+        "Manual checklist review: 85 of 85 checks completed"
+      ]
+    },
+    "exclusions": [
+      {
+        "item": "Sample report PDF (download link)",
+        "type": "PDF",
+        "reason": "Hosted separately on Amazon S3; not part of this assessment",
+        "effect": "Request the sample report: the downloaded PDF itself wasn't tested"
+      },
+      {
+        "item": "bluetread.com (footer link)",
+        "type": "Other",
+        "reason": "Separate website",
+        "effect": "None: not part of any tested workflow"
+      }
+    ],
+    "blocked": [],
+    "signoff": [
+      {
+        "label": "Preparer",
+        "name": "Nicole Welsh",
+        "role": "L2 Software Engineer",
+        "date": "2026-12-15"
+      },
+      {
+        "label": "Second reviewer",
+        "name": "Wicole Nelsh",
+        "role": "L2 Software Engineer - Reviewer",
+        "date": "2026-12-15"
+      }
+    ]
+  },
+  "footer": "Automated checks (axe-core, Lighthouse, Keyboard tests (automated)) cover only part of WCAG. Findings marked \"manual\" come from hands-on screen reader and device testing (85 of 85 checklist checks completed). Full conformance requires manual review of every flow."
+}

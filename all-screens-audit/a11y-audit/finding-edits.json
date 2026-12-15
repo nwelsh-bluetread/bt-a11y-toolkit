@@ -1,0 +1,204 @@
+{
+  "F-1B587C": {
+    "step": "Read the home page: the 'Built for' section",
+    "role": "Visitor (no sign-in)",
+    "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology), browser zoom 200%",
+    "task": "Reading the 'Built for' section",
+    "expected": "At 200% zoom, all text in the section stays visible without being cut off or overlapping",
+    "evidence": "evidence",
+    "why": "Medium: text in one section is cut off at 200% zoom; the rest of the page and the main tasks still work.",
+    "fix": "Let the 'Built for' section's containers grow with their content: remove fixed heights and overflow: hidden, and use min-height or auto so text wraps instead of clipping.",
+    "owner": "owner",
+    "_about": {
+      "title": "'Built for' section overflows",
+      "wcag": [
+        "1.4.4"
+      ],
+      "pages": [
+        "/"
+      ],
+      "needs": [
+        "step: workflow step",
+        "role: role",
+        "setup: setup (browser + assistive technology)",
+        "task: affected task",
+        "expected: expected behavior",
+        "evidence: evidence",
+        "why: severity rationale",
+        "fix: fix (in words; a rule's documentation link isn't a fix)",
+        "owner: owner"
+      ]
+    }
+  },
+  "F-2CD0E1": {
+    "step": "Read the home page, including How we score and the FAQ: page load (affects every page)",
+    "role": "Visitor (no sign-in)",
+    "task": "Hearing page content read in the right language and pronunciation",
+    "expected": "Every page's <html> element declares the page language (lang=\"en-US\"), so screen readers use an English voice and pronunciation",
+    "fix": "Set the site's language to English (US) in Webflow so every page's <html> element has lang=\"en-US\". Re-check all three pages after publishing.",
+    "owner": "owner",
+    "_about": {
+      "title": "<html> element must have a lang attribute",
+      "wcag": [
+        "3.1.1"
+      ],
+      "pages": [
+        "https://allscreensaccessibility.com/"
+      ],
+      "needs": [
+        "step: workflow step",
+        "role: role",
+        "task: affected task",
+        "expected: expected behavior",
+        "fix: fix (in words; a rule's documentation link isn't a fix)",
+        "owner: owner"
+      ]
+    }
+  },
+  "F-3C6230": {
+    "step": "",
+    "role": "",
+    "task": "",
+    "expected": "",
+    "fix": "",
+    "owner": "owner",
+    "_about": {
+      "title": "`<html>` element does not have a `[lang]` attribute",
+      "wcag": [
+        "3.1.1"
+      ],
+      "pages": [
+        "html.w-mod-js"
+      ],
+      "needs": [
+        "step: workflow step",
+        "role: role",
+        "task: affected task",
+        "expected: expected behavior",
+        "fix: fix (in words; a rule's documentation link isn't a fix)",
+        "owner: owner"
+      ]
+    },
+    "duplicateOf": "F-2CD0E1"
+  },
+  "F-43F8FA": {
+    "step": "",
+    "role": "",
+    "setup": "",
+    "task": "",
+    "expected": "",
+    "evidence": "evidence",
+    "why": "",
+    "fix": "",
+    "owner": "owner",
+    "_about": {
+      "title": "Language is missing",
+      "wcag": [
+        "3.1.1"
+      ],
+      "pages": [
+        "App-wide"
+      ],
+      "needs": [
+        "step: workflow step",
+        "role: role",
+        "setup: setup (browser + assistive technology)",
+        "task: affected task",
+        "expected: expected behavior",
+        "evidence: evidence",
+        "why: severity rationale",
+        "fix: fix (in words; a rule's documentation link isn't a fix)",
+        "owner: owner"
+      ]
+    },
+    "duplicateOf": "F-2CD0E1"
+  },
+  "F-4BCFCE": {
+    "step": "Read the home page: hovering the buttons (Book a discovery call, Get a sample report)",
+    "role": "Visitor (no sign-in)",
+    "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology)",
+    "task": "Reading a button's label while pointing at it",
+    "expected": "Button text keeps at least 4.5:1 contrast with its background when hovered",
+    "evidence": "evidence",
+    "why": "High: the button label becomes nearly unreadable on hover (1.45:1, against the 4.5:1 minimum) on the site's main calls to action.",
+    "fix": "Change the hover style so text and background contrast at least 4.5:1, for example white text on #005A52 (8.1:1) or white on #00756A (5.6:1).",
+    "owner": "owner",
+    "_about": {
+      "title": "Hover state on buttons, #005A52 over #00756A",
+      "wcag": [
+        "1.4.3",
+        "1.4.11"
+      ],
+      "pages": [
+        "/"
+      ],
+      "needs": [
+        "step: workflow step",
+        "role: role",
+        "setup: setup (browser + assistive technology)",
+        "task: affected task",
+        "expected: expected behavior",
+        "evidence: evidence",
+        "why: severity rationale",
+        "fix: fix (in words; a rule's documentation link isn't a fix)",
+        "owner: owner"
+      ]
+    }
+  },
+  "F-A8E6EE": {
+    "step": "Read the home page: the 'Built for' section",
+    "role": "Visitor (no sign-in)",
+    "setup": "Google Chrome 118 on macOS 13.6.1 (no assistive technology), text-spacing bookmarklet",
+    "task": "Reading the 'Built for' section",
+    "expected": "With increased line, paragraph, letter and word spacing, all text in the section stays visible without being cut off or overlapping",
+    "evidence": "evidence",
+    "why": "Medium: text in one section is cut off with increased text spacing; the rest of the page and the main tasks still work.",
+    "fix": "Same fix as the 200% zoom issue: remove fixed heights and overflow: hidden on the 'Built for' containers so they grow with the text.",
+    "owner": "owner",
+    "_about": {
+      "title": "'Built for' section overflows",
+      "wcag": [
+        "1.4.12"
+      ],
+      "pages": [
+        "/"
+      ],
+      "needs": [
+        "step: workflow step",
+        "role: role",
+        "setup: setup (browser + assistive technology)",
+        "task: affected task",
+        "expected: expected behavior",
+        "evidence: evidence",
+        "why: severity rationale",
+        "fix: fix (in words; a rule's documentation link isn't a fix)",
+        "owner: owner"
+      ]
+    }
+  },
+  "F-E7DC07": {
+    "step": "Read the home page: first Tab press on page load",
+    "role": "Visitor (no sign-in)",
+    "task": "Skipping past the repeated header and navigation to the main content with the keyboard",
+    "expected": "Pressing Enter on the skip link moves keyboard focus to the start of the main content",
+    "evidence": "evidence",
+    "owner": "owner",
+    "_about": {
+      "title": "Skip link doesn't move focus",
+      "wcag": [
+        "2.4.1"
+      ],
+      "pages": [
+        "https://allscreensaccessibility.com/"
+      ],
+      "needs": [
+        "step: workflow step",
+        "role: role",
+        "task: affected task",
+        "expected: expected behavior",
+        "evidence: evidence",
+        "owner: owner"
+      ]
+    }
+  }
+}

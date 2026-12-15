@@ -1,52 +1,66 @@
 {
   "organization": "BlueTread",
-  "internal": null,
-  "dates": {
-    "start": "",
-    "end": ""
+  "internal": {
+    "product": "AllScreens Accessibility website",
+    "developer": "BLUE TREAD L.L.C."
   },
-  "build": "",
-  "environment": "",
+  "dates": {
+    "start": "2026-12-14",
+    "end": "2026-12-15"
+  },
+  "build": "Live site as tested on 2026-12-15",
+  "environment": "production, https://allscreensaccessibility.com",
   "roles": [
-    ""
+    "Visitor (no sign-in)"
   ],
   "languages": [
-    ""
+    "English (US)"
   ],
   "workflows": [
-    ""
+    "Read the home page, including How we score and the FAQ",
+    "Book a discovery call (form)",
+    "Request the sample report (form)",
+    "Read the privacy policy and terms of use"
   ],
   "setups": [
     {
-      "platform": "",
-      "browser": "",
-      "assistiveTech": ""
+      "platform": "macOS 26.6.2",
+      "browser": "Google Chrome 118.0.5993.90",
+      "assistiveTech": "Keyboard, VoiceOver (macOS), Voice Control"
     }
   ],
   "manualMethods": [],
   "testData": {
-    "generatedOnly": null,
+    "generatedOnly": true,
     "accounts": [
-      ""
+      "N/a"
     ],
-    "allow": []
+    "allow": [
+      "info@bluetread.com"
+    ]
   },
   "exclusions": [
     {
-      "item": "",
-      "type": "",
-      "reason": "",
-      "effect": ""
+      "item": "Sample report PDF (download link)",
+      "type": "pdf",
+      "reason": "Hosted separately on Amazon S3; not part of this assessment",
+      "effect": "Request the sample report: the downloaded PDF itself wasn't tested"
+    },
+    {
+      "item": "bluetread.com (footer link)",
+      "type": "other",
+      "reason": "Separate website",
+      "effect": "None: not part of any tested workflow"
     }
   ],
   "preparedBy": {
-    "name": "",
-    "role": "",
-    "date": ""
+    "name": "Nicole Welsh",
+    "role": "L2 Software Engineer",
+    "date": "2026-12-15"
   },
   "reviewedBy": {
-    "name": "",
-    "role": "",
-    "date": ""
+    "name": "Wicole Nelsh",
+    "role": "L2 Software Engineer - Reviewer",
+    "date": "2026-12-15"
   }
 }

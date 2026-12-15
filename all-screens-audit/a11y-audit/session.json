@@ -1,7 +1,7 @@
 {
   "version": 2,
   "createdAt": "2026-12-14T20:27:39.056Z",
-  "updatedAt": "2026-12-14T20:27:53.902Z",
+  "updatedAt": "2026-12-15T19:17:43.297Z",
   "project": {
     "name": "AllScreens Accessibility",
     "type": "web",
@@ -26,12 +26,12 @@
       "targets": [
         "web"
       ],
-      "ranAt": "2026-12-14T20:27:42.816Z",
+      "ranAt": "2026-12-15T19:17:18.414Z",
       "pages": 1,
       "wcag": {
-        "A": 67,
-        "AA": 67,
-        "AAA": 67
+        "A": 96,
+        "AA": 97,
+        "AAA": 97
       },
       "checked": [
         "1.1.1",
@@ -58,37 +58,6 @@
         "4.1.2"
       ],
       "findings": [
-        {
-          "ruleId": "axe:color-contrast",
-          "title": "Elements must meet minimum color contrast ratio thresholds",
-          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
-          "severity": "high",
-          "wcag": [
-            {
-              "id": "1.4.3",
-              "name": "Contrast (Minimum)",
-              "level": "AA"
-            }
-          ],
-          "category": "Contrast",
-          "source": "axe",
-          "platforms": [
-            "web"
-          ],
-          "nodeId": ".eun-marker-container-value > a",
-          "remediation": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright",
-          "evidence": {
-            "ruleId": "color-contrast",
-            "impact": "serious",
-            "affectedElements": 3,
-            "selectors": [
-              ".eun-marker-container-value > a",
-              ".container-main-policy-message > a",
-              ".container-main-footer > a"
-            ],
-            "page": "https://allscreensaccessibility.com/"
-          }
-        },
         {
           "ruleId": "axe:html-has-lang",
           "title": "<html> element must have a lang attribute",
@@ -117,106 +86,6 @@
             ],
             "page": "https://allscreensaccessibility.com/"
           }
-        },
-        {
-          "ruleId": "axe:image-alt",
-          "title": "Images must have alternative text",
-          "description": "Ensure <img> elements have alternative text or a role of none or presentation",
-          "severity": "critical",
-          "wcag": [
-            {
-              "id": "1.1.1",
-              "name": "Non-text Content",
-              "level": "A"
-            }
-          ],
-          "category": "Images/Icons",
-          "source": "axe",
-          "platforms": [
-            "web"
-          ],
-          "nodeId": ".org-logo > img",
-          "remediation": "https://dequeuniversity.com/rules/axe/4.14/image-alt?application=playwright",
-          "evidence": {
-            "ruleId": "image-alt",
-            "impact": "critical",
-            "affectedElements": 3,
-            "selectors": [
-              ".org-logo > img",
-              ".icon-container > img",
-              ".container-footer-logo > img"
-            ],
-            "page": "https://allscreensaccessibility.com/"
-          }
-        },
-        {
-          "ruleId": "axe:landmark-one-main",
-          "title": "Document should have one main landmark",
-          "description": "Ensure the document has a main landmark",
-          "severity": "medium",
-          "wcag": [],
-          "category": "Semantics",
-          "source": "axe",
-          "platforms": [
-            "web"
-          ],
-          "nodeId": "html",
-          "remediation": "https://dequeuniversity.com/rules/axe/4.14/landmark-one-main?application=playwright",
-          "evidence": {
-            "ruleId": "landmark-one-main",
-            "impact": "moderate",
-            "affectedElements": 1,
-            "selectors": [
-              "html"
-            ],
-            "page": "https://allscreensaccessibility.com/"
-          }
-        },
-        {
-          "ruleId": "axe:page-has-heading-one",
-          "title": "Page should contain a level-one heading",
-          "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
-          "severity": "medium",
-          "wcag": [],
-          "category": "Typography",
-          "source": "axe",
-          "platforms": [
-            "web"
-          ],
-          "nodeId": "html",
-          "remediation": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright",
-          "evidence": {
-            "ruleId": "page-has-heading-one",
-            "impact": "moderate",
-            "affectedElements": 1,
-            "selectors": [
-              "html"
-            ],
-            "page": "https://allscreensaccessibility.com/"
-          }
-        },
-        {
-          "ruleId": "axe:region",
-          "title": "All page content should be contained by landmarks",
-          "description": "Ensure all page content is contained by landmarks",
-          "severity": "medium",
-          "wcag": [],
-          "category": "Navigation",
-          "source": "axe",
-          "platforms": [
-            "web"
-          ],
-          "nodeId": ".container",
-          "remediation": "https://dequeuniversity.com/rules/axe/4.14/region?application=playwright",
-          "evidence": {
-            "ruleId": "region",
-            "impact": "moderate",
-            "affectedElements": 1,
-            "selectors": [
-              ".container"
-            ],
-            "page": "https://allscreensaccessibility.com/"
-          }
         }
       ]
     },
@@ -225,12 +94,12 @@
       "targets": [
         "web"
       ],
-      "ranAt": "2026-12-14T20:27:50.041Z",
+      "ranAt": "2026-12-15T19:17:27.772Z",
       "pages": 1,
       "wcag": {
-        "A": 100,
-        "AA": 100,
-        "AAA": 100
+        "A": 96,
+        "AA": 97,
+        "AAA": 97
       },
       "checked": [
         "1.4.3",
@@ -248,14 +117,41 @@
         "2.5.8",
         "1.2.2"
       ],
-      "findings": []
+      "findings": [
+        {
+          "ruleId": "lighthouse:html-has-lang",
+          "title": "`<html>` element does not have a `[lang]` attribute",
+          "description": "If a page doesn't specify a `lang` attribute, a screen reader assumes that the page is in the default language that the user chose when setting up the screen reader. If the page isn't actually in the default language, then the screen reader might not announce the page's text correctly. [Learn more about the `lang` attribute](https://dequeuniversity.com/rules/axe/4.12/html-has-lang).",
+          "severity": "medium",
+          "wcag": [
+            {
+              "id": "3.1.1",
+              "name": "Language of Page",
+              "level": "A"
+            }
+          ],
+          "category": "Semantics",
+          "source": "lighthouse",
+          "platforms": [
+            "web"
+          ],
+          "nodeId": "html.w-mod-js",
+          "evidence": {
+            "auditId": "html-has-lang",
+            "affectedElements": 1,
+            "selectors": [
+              "html.w-mod-js"
+            ]
+          }
+        }
+      ]
     },
     {
       "tool": "keyboard",
       "targets": [
         "web"
       ],
-      "ranAt": "2026-12-14T20:27:53.902Z",
+      "ranAt": "2026-12-15T19:17:43.296Z",
       "pages": 1,
       "checked": [
         "2.1.1",
@@ -265,7 +161,31 @@
         "2.4.7",
         "2.4.11"
       ],
-      "findings": []
+      "findings": [
+        {
+          "ruleId": "kb-skip-link-broken",
+          "title": "Skip link doesn't move focus",
+          "description": "“Skip to main content” is there, but after activating it the next Tab didn't land in its target, so keyboard users still have to Tab through everything before it.",
+          "severity": "medium",
+          "wcag": [
+            {
+              "id": "2.4.1",
+              "name": "Bypass Blocks",
+              "level": "A"
+            }
+          ],
+          "remediation": "Point the link at the main content's id and make the target focusable (tabindex=\"-1\" on <main>), or move focus to it in script.",
+          "platforms": [
+            "web"
+          ],
+          "source": "keyboard",
+          "evidence": {
+            "page": "https://allscreensaccessibility.com/",
+            "results": "a11y-audit/keyboard/results/page-allscreensaccessibility-com.json",
+            "needsReview": true
+          }
+        }
+      ]
     }
   ]
 }

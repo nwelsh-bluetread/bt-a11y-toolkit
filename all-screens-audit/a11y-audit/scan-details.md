@@ -4,24 +4,6 @@ Everything the automated scans found, by screen. The checklist shows a one-line 
 
 ## /
 
-### Critical · Images must have alternative text
-
-- **WCAG:** 1.1.1 Non-text Content (A)
-- **Where:**
-  - .org-logo > img
-- **Why it matters:** Ensure <img> elements have alternative text or a role of none or presentation
-- **Fix:** https://dequeuniversity.com/rules/axe/4.14/image-alt?application=playwright
-- **Source:** axe · `axe:image-alt`
-
-### High · Elements must meet minimum color contrast ratio thresholds
-
-- **WCAG:** 1.4.3 Contrast (Minimum) (AA)
-- **Where:**
-  - .eun-marker-container-value > a
-- **Why it matters:** Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds
-- **Fix:** https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=playwright
-- **Source:** axe · `axe:color-contrast`
-
 ### High · <html> element must have a lang attribute
 
 - **WCAG:** 3.1.1 Language of Page (A)
@@ -31,30 +13,22 @@ Everything the automated scans found, by screen. The checklist shows a one-line 
 - **Fix:** https://dequeuniversity.com/rules/axe/4.14/html-has-lang?application=playwright
 - **Source:** axe · `axe:html-has-lang`
 
-### Medium · Document should have one main landmark
+### Medium · Skip link doesn't move focus
 
-- **WCAG:** —
+- **WCAG:** 2.4.1 Bypass Blocks (A)
 - **Where:**
-  - html
-- **Why it matters:** Ensure the document has a main landmark
-- **Fix:** https://dequeuniversity.com/rules/axe/4.14/landmark-one-main?application=playwright
-- **Source:** axe · `axe:landmark-one-main`
+  - https://allscreensaccessibility.com/
+- **Why it matters:** “Skip to main content” is there, but after activating it the next Tab didn't land in its target, so keyboard users still have to Tab through everything before it.
+- **Fix:** Point the link at the main content's id and make the target focusable (tabindex="-1" on <main>), or move focus to it in script.
+- **Source:** keyboard · `kb-skip-link-broken`
 
-### Medium · Page should contain a level-one heading
+## App-wide
 
-- **WCAG:** —
+### Medium · `<html>` element does not have a `[lang]` attribute
+
+- **WCAG:** 3.1.1 Language of Page (A)
 - **Where:**
-  - html
-- **Why it matters:** Ensure that the page, or at least one of its frames contains a level-one heading
-- **Fix:** https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=playwright
-- **Source:** axe · `axe:page-has-heading-one`
-
-### Medium · All page content should be contained by landmarks
-
-- **WCAG:** —
-- **Where:**
-  - .container
-- **Why it matters:** Ensure all page content is contained by landmarks
-- **Fix:** https://dequeuniversity.com/rules/axe/4.14/region?application=playwright
-- **Source:** axe · `axe:region`
+  - html.w-mod-js
+- **Why it matters:** If a page doesn't specify a `lang` attribute, a screen reader assumes that the page is in the default language that the user chose when setting up the screen reader. If the page isn't actually in the default language, then the screen reader might not announce the page's text correctly. [Learn more about the `lang` attribute](https://dequeuniversity.com/rules/axe/4.12/html-has-lang).
+- **Source:** lighthouse · `lighthouse:html-has-lang`
 

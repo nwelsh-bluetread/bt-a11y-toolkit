@@ -3,7 +3,7 @@
   "kind": "page",
   "name": "https://allscreensaccessibility.com/",
   "url": "https://allscreensaccessibility.com/",
-  "ranAt": "2026-12-14T20:27:50.155Z",
+  "ranAt": "2026-12-15T19:17:27.898Z",
   "steps": [
     {
       "step": 1,
@@ -14,27 +14,271 @@
         "stops": [
           {
             "role": "link",
-            "name": "https://allscreensaccessibility.com/",
+            "name": "Skip to main content",
             "tag": "a",
-            "domIndex": 29,
+            "domIndex": 33,
             "indicator": "visible",
             "obscured": false,
             "inMain": false
           },
           {
             "role": "link",
-            "name": "See our internet use policy",
+            "name": "Book a discovery call",
             "tag": "a",
-            "domIndex": 41,
+            "domIndex": 48,
             "indicator": "visible",
             "obscured": false,
             "inMain": false
           },
           {
             "role": "link",
-            "name": "securityalerts@adapthealth.com",
+            "name": "Book a discovery call",
             "tag": "a",
-            "domIndex": 43,
+            "domIndex": 58,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "link",
+            "name": "Get a sample report",
+            "tag": "a",
+            "domIndex": 59,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "region",
+            "name": "Points per issue table",
+            "tag": "div",
+            "domIndex": 315,
+            "tabindex": 0,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "First name",
+            "tag": "input",
+            "domIndex": 391,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Email",
+            "tag": "input",
+            "domIndex": 394,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Company",
+            "tag": "input",
+            "domIndex": 398,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "combobox",
+            "name": "Industry",
+            "tag": "select",
+            "domIndex": 402,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Your website URL (optional)",
+            "tag": "input",
+            "domIndex": 418,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "button",
+            "name": "What is a website accessibility audit?+",
+            "tag": "summary",
+            "domIndex": 441,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "button",
+            "name": "Can't we just use an accessibility plugin or overlay?+",
+            "tag": "summary",
+            "domIndex": 446,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "button",
+            "name": "What's the difference between WCAG 2.1 and WCAG 2.2?+",
+            "tag": "summary",
+            "domIndex": 451,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "button",
+            "name": "Do you fix issues, or just find them?+",
+            "tag": "summary",
+            "domIndex": 456,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "button",
+            "name": "What do you need from us?+",
+            "tag": "summary",
+            "domIndex": 461,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "button",
+            "name": "Why do you need access to our code?+",
+            "tag": "summary",
+            "domIndex": 466,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "button",
+            "name": "Do you audit mobile apps?+",
+            "tag": "summary",
+            "domIndex": 471,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "First name (required)",
+            "tag": "input",
+            "domIndex": 496,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Last name (required)",
+            "tag": "input",
+            "domIndex": 499,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Email (required)",
+            "tag": "input",
+            "domIndex": 503,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Job title (required)",
+            "tag": "input",
+            "domIndex": 506,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Company (required)",
+            "tag": "input",
+            "domIndex": 510,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "combobox",
+            "name": "Industry (required)",
+            "tag": "select",
+            "domIndex": 514,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Website or web app URL (required)",
+            "tag": "input",
+            "domIndex": 531,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "textbox",
+            "name": "Anything else we should know?",
+            "tag": "textarea",
+            "domIndex": 534,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "link",
+            "name": "Privacy policy",
+            "tag": "a",
+            "domIndex": 538,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": true
+          },
+          {
+            "role": "link",
+            "name": "info@bluetread.com",
+            "tag": "a",
+            "domIndex": 566,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": false
+          },
+          {
+            "role": "link",
+            "name": "bluetread.com",
+            "tag": "a",
+            "domIndex": 569,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": false
+          },
+          {
+            "role": "link",
+            "name": "Privacy policy",
+            "tag": "a",
+            "domIndex": 570,
+            "indicator": "visible",
+            "obscured": false,
+            "inMain": false
+          },
+          {
+            "role": "link",
+            "name": "Terms of use",
+            "tag": "a",
+            "domIndex": 571,
             "indicator": "visible",
             "obscured": false,
             "inMain": false
@@ -45,8 +289,11 @@
       }
     }
   ],
-  "hasMain": false,
+  "hasMain": true,
   "skipLink": {
-    "present": false
+    "present": true,
+    "name": "Skip to main content",
+    "works": false,
+    "position": 1
   }
 }
