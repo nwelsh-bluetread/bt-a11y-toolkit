@@ -422,6 +422,12 @@ describe("sizeOf: BlueTread's points scale", () => {
     expect(contrast.reduce((n, i) => n + i.total[1], 0)).toBe(16);
     expect(items.find((i) => i.size === "disabled")).toMatchObject({ total: [40, 80] });
     expect(items.find((i) => i.size === "disabled")!.sharedBy).toBeUndefined();
+    expect(items.find((i) => i.size === "disabled")!.points).toEqual([8, 13]);
+    const p = buildSprintPlan({ ...data, findings: [finding("F-1", "rn-contrast", "1.4.3", "Login"), finding("F-2", "rn-contrast", "1.4.11", "Help"), finding("F-3", "rn-heading-role", "1.3.1", "Help")] }, settings);
+    expect(p.totals.points).toEqual([6, 6]); // one color pass (5) + one heading (1)
+    const html = renderSprintPlan({ title: "Acme", generated: "2026-12-15T00:00:00Z", targetLevel: "AA", scope: "x", pageNoun: "screen", preparedBy: "BlueTread", verifyEach: VERIFY_EACH, plan: p });
+    expect(html).toContain('<th scope="col" class="num">Points</th><th scope="col" class="num">Hours</th>');
+    expect(html).toContain('5<span class="where">shared</span>');
   });
 });
 

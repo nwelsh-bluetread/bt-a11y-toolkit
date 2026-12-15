@@ -706,9 +706,9 @@ client PDF, `a11y-sprint-plan-YYYY-MM-DD.pdf`, with:
   and retest included), and the number of sprints
 - right after it, every unique issue, under its main WCAG criterion, with the screens it
   was found on ("3 screens: Login, Billing, Orders", "+ N more" past 3; web pages by
-  their path), with places, repeats, hours and sprint. The F-IDs from the audit PDF
+  their path), with places, repeats, points, hours and sprint. The F-IDs from the audit PDF
   are kept in `a11y-sprint-plan.json` (`plan.items[].id`) but not printed
-- a roadmap: the unique issues in each sprint, its load against capacity, and the
+- a roadmap: the unique issues in each sprint with their points and hours, its load against capacity, and the
   WCAG criteria expected to stop failing by the end of it
 - every failing criterion, with its findings, unique issues, hours, and the sprint it clears in
 

@@ -75,6 +75,9 @@ export function renderSprintPlan(data) {
   }).join('');
   const fixLabel = (it) => plan.fixTypes.find((f) => f.type === it.fixType)?.label ?? it.fixType;
   const sizeLabel = (it) => plan.sizes?.find((z) => z.size === it.size)?.label;
+  const pts = (r) => (r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`);
+  // Points for the kind of change; an app-wide fix's points are shared by the issues it fixes.
+  const pointsCell = (it) => (!it.points ? '<span class="muted">—</span>' : `${esc(pts(it.points))}${it.sharedBy ? '<span class="where">shared</span>' : ''}`);
   const alsoFails = (it) => (it.wcag.length > 1 ? ` · also fails ${it.wcag.slice(1).join(', ')}` : '');
 
   // A component the issue was traced to, or (in grey) the screen to start from when nothing more exact was recorded.
@@ -99,7 +102,7 @@ export function renderSprintPlan(data) {
     const blockers = sp.blockers ?? rows.some((r) => r.it.severity === 'critical');
     const row = ({ it, hours: hh }) => {
       const cont = it.sprints.length > 1 ? ` <span class="muted">(part ${it.sprints.indexOf(sp.n) + 1} of ${it.sprints.length})</span>` : '';
-      return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.on ?? it.where)}</span></td><td class="component">${componentCell(it)}</td><td class="num">${h(hh)}</td></tr>`;
+      return `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}${cont}<span class="where">${esc(it.on ?? it.where)}</span></td><td class="component">${componentCell(it)}</td><td class="num">${pointsCell(it)}</td><td class="num">${h(hh)}</td></tr>`;
     };
     // Sections: the one with the most severe issue first, then by criterion number; issues by severity within.
     const rank = (it) => SEV_ORDER.indexOf(it.severity);
@@ -117,8 +120,8 @@ export function renderSprintPlan(data) {
       </header>
       <span class="score-track light" aria-hidden="true"><span style="width:${load}%"></span></span>
       <table>
-        <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col">Component</th><th scope="col" class="num">Hours</th></tr></thead>
-        ${criterionSections(rows, ids, 4, row)}
+        <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col">Component</th><th scope="col" class="num">Points</th><th scope="col" class="num">Hours</th></tr></thead>
+        ${criterionSections(rows, ids, 5, row)}
       </table>
       <p class="fine">Clears ${plural(sp.findingsCleared, 'finding')}${sp.criteriaCleared.length ? ` · ${sp.criteriaCleared.length === 1 ? 'criterion' : 'criteria'} expected to stop failing: <strong>${sp.criteriaCleared.map(esc).join(', ')}</strong>` : ''}.</p>
     </section>`;
@@ -134,17 +137,17 @@ export function renderSprintPlan(data) {
 
   const issueTable = `
   <h2>Effort by <em>unique</em> issue</h2>
-  <p class="ref-intro">One row per unique issue, grouped by the WCAG criterion it fails. <strong>Places</strong> are the code locations, elements or ${noun}s to change; <strong>repeats</strong> are other ${noun}s where the same fix already applies and only needs checking.</p>
+  <p class="ref-intro">One row per unique issue, grouped by the WCAG criterion it fails. <strong>Places</strong> are the code locations, elements or ${noun}s to change; <strong>repeats</strong> are other ${noun}s where the same fix already applies and only needs checking. <strong>Points</strong> size the kind of change; <strong>hours</strong> are those points plus each other place and repeat.</p>
   <table class="issues-plan">
-    <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col" class="num">Places</th><th scope="col" class="num">Repeats</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Sprint</th></tr></thead>
+    <thead><tr><th scope="col">Severity</th><th scope="col">Issue</th><th scope="col" class="num">Places</th><th scope="col" class="num">Repeats</th><th scope="col" class="num">Points</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Sprint</th></tr></thead>
     ${criterionSections(
       plan.items.map((it) => ({ it, hours: it.plan })),
       [...new Set(plan.items.map(critOf))].sort(byNumber),
-      6,
-      ({ it }) => `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}<span class="where">${esc(it.where)}</span><span class="where">${esc([sizeLabel(it), fixLabel(it)].filter(Boolean).join(' · '))}${it.sharedBy ? esc(` · one app-wide fix shared by ${it.sharedBy} issues`) : ''}${esc(alsoFails(it))}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`,
+      7,
+      ({ it }) => `<tr><td>${badge(it.severity)}</td><td>${issueName(it)}<span class="where">${esc(it.where)}</span><span class="where">${esc([sizeLabel(it), fixLabel(it)].filter(Boolean).join(' · '))}${it.sharedBy ? esc(` · one app-wide fix shared by ${it.sharedBy} issues`) : ''}${esc(alsoFails(it))}${it.overridden ? ' · hours set by hand' : ''}</span></td><td class="num">${it.places}</td><td class="num">${it.repeats}</td><td class="num">${pointsCell(it)}</td><td class="num">${hours(it.total)}</td><td class="num">${sprintList(it.sprints)}</td></tr>`,
       (list) => hours(list.reduce((r, x) => [r[0] + x.it.total[0], r[1] + x.it.total[1]], [0, 0]).map((n) => Math.round(n * 4) / 4)),
     )}
-    <tbody><tr class="total"><td colspan="2">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))} for this team</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
+    <tbody><tr class="total"><td colspan="2">Total</td><td class="num">${t.places}</td><td class="num">${t.repeats}</td><td class="num">${t.points ? esc(pts(t.points)) : ''}</td><td class="num">${hours(t.hours)}<span class="where">${esc(weeksRange(ww))} for this team</span></td><td class="num">${plan.sprints.length}</td></tr></tbody>
   </table>`;
 
   const method = `

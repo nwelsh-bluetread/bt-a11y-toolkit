@@ -274,6 +274,8 @@ export interface PlanItem {
   size: FixSize;
   /** For an app-wide fix (contrast, a disabled feature): how many issues share its hours, this one included. */
   sharedBy?: number;
+  /** Story points for its kind of change (the first fix). Left out when its hours were set by hand. */
+  points?: Hours;
   wcag: string[];
   /** Findings in the report it clears. */
   findings: number;
@@ -346,7 +348,7 @@ export interface SprintPlan {
   items: PlanItem[];
   sprints: Sprint[];
   criteria: CriterionPlan[];
-  totals: { findings: number; issues: number; places: number; repeats: number; hours: Hours; plan: number; weeks: number; teamWeeks: Hours; planTeamWeeks: number };
+  totals: { findings: number; issues: number; places: number; repeats: number; points: Hours; hours: Hours; plan: number; weeks: number; teamWeeks: Hours; planTeamWeeks: number };
   /** Fix types used, with the hours behind them, for the method table. */
   fixTypes: Array<{ type: FixType; label: string; short: string; issues: number }>;
   /** The hours table, with how many issues are each size. */
@@ -563,6 +565,7 @@ export function planItems(
       severity,
       fixType,
       size,
+      ...(set === undefined ? { points: est.points } : {}),
       wcag,
       findings: group.length,
       places,
@@ -761,6 +764,8 @@ export function buildSprintPlan(
     criteria,
     totals: {
       findings: items.reduce((n, it) => n + it.findings, 0),
+      // An app-wide fix's points count once, however many issues share it.
+      points: items.reduce<Hours>((r, it) => (it.points ? add(r, it.points.map((p) => p / (it.sharedBy ?? 1)) as Hours) : r), [0, 0]).map((p) => Math.round(p)) as Hours,
       issues: items.length,
       places: items.reduce((n, it) => n + it.places, 0),
       repeats: items.reduce((n, it) => n + it.repeats, 0),
