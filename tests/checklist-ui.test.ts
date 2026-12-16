@@ -16,8 +16,9 @@ interface Doc {
   platforms: string[];
   other: { dirty: boolean; entries: Array<{ item?: { platforms: string[]; screen: string; wcag: string; text: string; severity: string; component?: string; details?: Record<string, string> } }> };
 }
-const ui = new Function(`${core}; return { parseDoc, serialize, screenStatus, answerDiff, addPage, removePage };`)() as {
+const ui = new Function(`${core}; return { parseDoc, serialize, screenStatus, answerDiff, addPage, removePage, setPageLink };`)() as {
   addPage(text: string, name: string, platforms: string[], link?: string): { text?: string; name?: string; error?: string; field?: string };
+  setPageLink(text: string, name: string, link: string): { text?: string; error?: string };
   removePage(text: string, name: string): string;
   answerDiff(a: Doc, b: Doc): { changed: number; answeredA: number; answeredB: number; sameTitle: boolean };
   parseDoc(text: string): Doc;
@@ -392,6 +393,17 @@ describe("checklist GUI — added screens", () => {
     });
     expect(regenerated).toContain("### Nav bar\n\n*https://example.com/nav*\n\n> **Added by tester:**");
     expect(ui.removePage(text, "Nav bar")).toBe(md);
+  });
+
+  it("sets, changes and removes an added screen's link on every platform, and leaves scanned screens alone", () => {
+    const added = ui.addPage(md, "Nav bar", ["ios", "android"]).text!;
+    const linked = ui.setPageLink(added, "nav bar", "https://example.com/nav").text!;
+    expect(linked).toBe(ui.addPage(md, "Nav bar", ["ios", "android"], "https://example.com/nav").text);
+    const changed = ui.setPageLink(linked, "Nav bar", "https://example.com/new").text!;
+    expect(changed).toBe(ui.addPage(md, "Nav bar", ["ios", "android"], "https://example.com/new").text);
+    expect(ui.setPageLink(changed, "Nav bar", "").text).toBe(added);
+    expect(ui.setPageLink(added, "Nav bar", "nope").error).toMatch(/https/);
+    expect(ui.setPageLink(md, "Login", "https://example.com/login").text).toBe(md);
   });
 
   it("removes only added screens, on every platform", () => {

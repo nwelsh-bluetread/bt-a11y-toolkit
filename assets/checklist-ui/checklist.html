@@ -228,8 +228,10 @@
   [role="tabpanel"] > .meta { margin-top: 12px; }
   .findit { margin-top: 14px; padding: 14px 18px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-card); }
   .findit .eyebrow { margin: 0 0 6px; }
-  .findit dl { margin: 0; display: grid; gap: 4px; font-size: 15px; }
-  .findit dl > div { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; }
+  /* The label column is as wide as the longest label shown, so "Page" alone sits next to its link. */
+  .findit dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 15px; }
+  .findit dl > div { display: contents; }
+  .findit dd:only-child { grid-column: 1 / -1; }
   .findit dt { color: var(--muted); font: 500 12px var(--mono); text-transform: uppercase; letter-spacing: 0.06em; padding-top: 3px; }
   .findit dd { margin: 0; }
   .findit .hop { font-weight: 700; }
@@ -243,6 +245,7 @@
   #sidebar .add-page { width: 100%; margin-top: 14px; }
   #addPageName, #addPageUrl { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; min-height: 46px; border: 2px solid var(--border); border-radius: var(--r-input); padding: 0 12px; background: var(--bg); color: inherit; font: inherit; }
   .add-page-error { color: var(--fail-ink); font-weight: 700; min-height: 1.2em; margin: 6px 0; font-size: 15px; }
+  #pageLink { flex: 1 1 280px; min-height: 44px; border: 2px solid var(--border); border-radius: var(--r-input); padding: 0 12px; background: var(--bg); color: inherit; font: inherit; }
   .added-box { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 15px; }
   .captured-box { margin-top: 14px; padding: 16px 20px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r-card); font-size: 15px; }
   .captured-box h3 { margin: 0; font: 600 19px/1.2 var(--serif); letter-spacing: -0.02em; }
@@ -782,7 +785,7 @@ function addPage(text, name, platforms, link = '') {
   name = name.replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim();
   if (!name) return { error: 'Enter a name.' };
   link = link.trim();
-  if (link && !/^https?:\/\/[^\s*·]+$/.test(link)) return { error: 'Enter a full link starting with https://, or leave it empty.', field: 'url' };
+  if (badLink(link)) return { error: LINK_ERROR, field: 'url' };
   const d = parseDoc(text);
   if (d.screens.some(s => platforms.includes(s.platform) && sameName(s.name, name)) || isAppWide(name)) return { error: `There's already one called “${name}”.` };
   const insert = new Map();
@@ -821,6 +824,38 @@ function addPage(text, name, platforms, link = '') {
   }
   flush();
   return { text: out.join('\n'), name };
+}
+
+/** The "*deep link `x` · path: A → B · also from: C*" line under a screen heading. */
+const isFindIt = l => /^\*[^*].*\*$/.test(l) && /(deep link|path:|reached from|also from:|https?:)/.test(l);
+const LINK_ERROR = 'Enter a full link starting with https://, or leave it empty.';
+const badLink = link => !!link && !/^https?:\/\/[^\s*·]+$/.test(link);
+
+/**
+ * Checklist text with the added screen `name`'s link (its "How to get there" line) set to `link`
+ * on every platform, or removed when `link` is empty. Only screens with the Added by tester line.
+ */
+function setPageLink(text, name, link) {
+  link = link.trim();
+  if (badLink(link)) return { error: LINK_ERROR };
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    out.push(lines[i]);
+    const m = lines[i].match(/^### (.+)$/);
+    if (!m || !sameName(m[1], name)) continue;
+    let end = i + 1;
+    while (end < lines.length && !/^#{1,3} /.test(lines[end])) end++;
+    const body = lines.slice(i + 1, end);
+    if (!body.some(l => ADDED_RE.test(l))) continue;
+    // Drop the old link line (and its blank line), then put the new one straight under the heading.
+    const at = body.findIndex(isFindIt);
+    if (at >= 0) body.splice(at, body[at + 1]?.trim() === '' ? 2 : 1);
+    while (body.length && !body[0].trim()) body.shift();
+    out.push('', ...(link ? [`*${link}*`, ''] : []), ...body);
+    i = end - 1;
+  }
+  return { text: out.join('\n') };
 }
 
 /** Checklist text without the added screen `name` (only screens with the Added by tester line), on every platform. */
@@ -1349,8 +1384,6 @@ function finishHtml(s) {
     <button type="button" class="btn primary" id="passRest">Pass the rest of this screen (${open})</button>`;
 }
 
-/** The "*deep link `x` · path: A → B · also from: C*" line under a screen heading. */
-const isFindIt = l => /^\*[^*].*\*$/.test(l) && /(deep link|path:|reached from|also from:|https?:)/.test(l);
 
 function findItHtml(line) {
   if (!line) return '';
@@ -1651,7 +1684,13 @@ function renderScreen() {
     ${capturedHtml(s)}
     ${modalsHtml(s)}
     ${auditNotesHtml()}
-    ${s.added ? `<div class="added-box"><span class="muted">Added by a tester: it has the checks every scanned ${webOnly() ? 'page' : 'screen'} has.</span><button type="button" class="btn" id="removePage">Remove ${webOnly() ? 'page' : 'screen'}</button></div>` : ''}
+    ${s.added ? `<div class="added-box"><span class="muted">Added by a tester: it has the checks every scanned ${webOnly() ? 'page' : 'screen'} has.</span><button type="button" class="btn" id="removePage">Remove ${webOnly() ? 'page' : 'screen'}</button></div>
+    <form class="added-box" id="pageLinkForm">
+      <label for="pageLink">Link to this ${webOnly() ? 'page' : 'screen'} (optional)</label>
+      <input type="url" id="pageLink" value="${esc(findIt?.slice(1, -1).split(' · ').find(p => /^https?:\/\//.test(p)) ?? '')}" placeholder="https://example.com/page" autocomplete="off" aria-describedby="pageLinkError">
+      <button type="submit" class="btn">Save link</button>
+      <span class="add-page-error" id="pageLinkError" role="alert"></span>
+    </form>` : ''}
     ${s.index?.notes.length ? `<ul class="flags">${s.index.notes.map(n => `<li class="flag ${flagClass(n.replace(/^⚑\s*/, ''))}">${flagShape(n.replace(/^⚑\s*/, ''))}${renderInline(n)}</li>`).join('')}</ul>` : ''}
     ${snippetsHtml()}
     ${setup ? `<details class="setup-detail"><summary>Setup for ${PLATFORM_LABEL[s.platform]}</summary><p>${renderInline(setup)}</p></details>` : ''}
@@ -2484,6 +2523,20 @@ $('#addPageForm').addEventListener('submit', e => {
   }
   $('#addPageDialog').close();
   replaceDoc(res.text, s => s.platform === (platforms.includes(state.platform) ? state.platform : platforms[0]) && sameName(s.name, res.name));
+});
+
+main.addEventListener('submit', e => {
+  if (e.target.id !== 'pageLinkForm') return;
+  e.preventDefault();
+  const s = doc.screens[state.current];
+  const res = setPageLink(serialize(doc), s.page.name, $('#pageLink').value);
+  if (res.error) {
+    $('#pageLinkError').textContent = res.error;
+    $('#pageLink').focus();
+    return;
+  }
+  replaceDoc(res.text, x => x.platform === s.platform && sameName(x.name, s.page.name));
+  setStatus('Link saved');
 });
 
 main.addEventListener('click', e => {
