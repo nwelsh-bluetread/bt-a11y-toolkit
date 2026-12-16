@@ -856,7 +856,19 @@ async function runReportCommand(args: ParsedArgs): Promise<void> {
     const { loadReportInfo, reportInfoPath } = await import("./pdf/report-info.js");
     const dir = join(process.cwd(), "a11y-audit");
     // The PDF's cover statement cites these facts, so it isn't built with any of them blank.
-    const loaded = loadReportInfo(dir);
+    let loaded = loadReportInfo(dir);
+    // Missing details are asked for (with suggested answers) rather than left for hand-editing the JSON.
+    if (!loaded.info && loaded.problems.every((x) => !x.startsWith("It isn't valid JSON")) && process.stdin.isTTY && process.stdout.isTTY) {
+      const [{ askReportInfo }, { inquirerPrompter, isPromptExit }] = await Promise.all([import("./wizard/report-info-flow.js"), import("./wizard/prompts.js")]);
+      process.stdout.write("\n");
+      try {
+        await askReportInfo({ prompter: await inquirerPrompter(), out: (t) => process.stdout.write(t + "\n") }, dir, session);
+      } catch (err) {
+        if (!isPromptExit(err)) throw err;
+        process.stdout.write("\nStopped. Answers so far are saved; run 'bt-a11y report' again to finish.\n");
+      }
+      loaded = loadReportInfo(dir);
+    }
     const { loadRetest, retestPath } = await import("./wizard/retest.js");
     const retest = loadRetest(dir);
     const { scanAuditFolder } = await import("./pdf/personal-data.js");
@@ -879,7 +891,7 @@ async function runReportCommand(args: ParsedArgs): Promise<void> {
       process.stderr.write(
         `\nThe PDF wasn't built: ${reportInfoPath(dir)} is incomplete. The cover statement and Tables 1 and 2 need every field.\n` +
           loaded.problems.map((p) => `  • ${p}\n`).join("") +
-          "  See \"Report info\" in the README for what each field means, then run 'bt-a11y report' again.\n",
+          "  Run 'bt-a11y report' in a terminal to be asked for them, or see \"Report info\" in the README, then run it again.\n",
       );
     } else {
       const data = buildSummaryData(reported, assessment, checklist, loadSummaryOverrides(dir), new Date(), loaded.info, retest.retest);

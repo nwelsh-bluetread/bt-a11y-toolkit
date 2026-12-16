@@ -19,6 +19,7 @@ import { MANUAL_CHECKLIST, TEST_MODES, TEST_PASSES, type AuditTarget, type Check
 import { isReactNativeProject, RN_RULES, type CodeScanResult } from "../code-scan/react-native.js";
 import { FEATURE_LABEL, isFile, screensFromUrls, type ScreenDiscovery, type ScreenInfo } from "../code-scan/screens.js";
 import { loadReportInfo } from "../pdf/report-info.js";
+import { askReportInfo, type MachineGuesses } from "./report-info-flow.js";
 import { buildSummaryData, detailsPdfPath, retestFindings } from "../pdf/summary.js";
 import { runQuickScan } from "../quick-scan.js";
 import { addKeyboardRun, loadKeyboardResults, writeKeyboardSummary } from "../keyboard/audit-run.js";
@@ -91,6 +92,8 @@ export interface WizardDeps {
   buildSprintPlanPdf?: (dataPath: string, pdfPath: string) => Promise<boolean>;
   /** Run `bt-a11y sr <args>` (VoiceOver, macOS only); resolves to the exit code. Absent where it can't run. */
   runScreenReader?: (args: string[]) => Promise<number>;
+  /** This machine's OS/browser versions and git name, suggested in the report details (tests pass their own). */
+  machine?: MachineGuesses;
   /** Milliseconds clock for the run timers (tests pass a fake one). Defaults to Date.now. */
   now?: () => number;
   /** Run the keyboard tests (results saved to a11y-audit/keyboard/results/); resolves to how many pages/workflows ran. */
@@ -113,6 +116,11 @@ export async function runWizard(deps: WizardDeps): Promise<void> {
       ? [
           { name: "Re-run the scans and refresh the checklist", value: "rerun", description: "Keeps answers already filled in to checklist.md" },
           { name: "Start a new audit", value: "new", description: "Replaces the saved setup and screen list" },
+          {
+            name: "Report details for the PDF",
+            value: "reportinfo",
+            description: "Dates, build, scope, browsers and assistive technology, exclusions and sign-off for the PDF's cover and Tables 1 and 2. Pre-filled where the toolkit knows",
+          },
           {
             name: "Retest findings after fixes (optional)",
             value: "retest",
@@ -143,6 +151,13 @@ export async function runWizard(deps: WizardDeps): Promise<void> {
   }
   if (action === "kb") {
     await keyboardMenu(deps, session);
+    return;
+  }
+  if (action === "reportinfo" && session) {
+    const dir = join(cwd, SESSION_DIR);
+    // Complete already: go through every field to change any; otherwise just the missing ones.
+    const left = await askReportInfo(deps, dir, session, { all: !!loadReportInfo(dir).info, ...(deps.machine ? { machine: deps.machine } : {}) });
+    if (!left.length) out(`Next: run ${bold("npx bt-a11y report")} to build the PDF.`);
     return;
   }
   if (action === "retest" && session) {
@@ -191,7 +206,7 @@ export async function runWizard(deps: WizardDeps): Promise<void> {
   out(green(`✓ Checklist app: ${checklistUi}`) + dim(" (open it in Chrome or Edge to fill in checklist.md: npx bt-a11y checklist)"));
   out(green(`✓ Report so far (automated results): ${markdown}`));
   out(dim(`\n⏱ Automated checks took ${automatedTime} · whole run ${whole.total()} (including the setup questions)`));
-  out(`\nNext: test each screen and mark the checklist, then run ${bold("npx bt-a11y report")} to build the report and summary PDF.\n`);
+  out(`\nNext: test each screen and mark the checklist, then run ${bold("npx bt-a11y report")} to build the report and summary PDF. It asks for the report details the PDF needs (or fill them in any time from the menu: Report details for the PDF).\n`);
 }
 
 async function quickScan(deps: WizardDeps): Promise<void> {

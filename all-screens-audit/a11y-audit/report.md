@@ -1,6 +1,6 @@
 # Accessibility Assessment — AllScreens Accessibility
 
-- **Generated:** 2026-12-15T19:34:18.515Z
+- **Generated:** 2026-12-16T18:12:58.344Z
 - **Platform:** web
 - **Target WCAG level:** AA
 - **Overall score:** 84/100 (100 − 10 per critical, 5 per high, 2 per medium, 0.5 per low unique issue)

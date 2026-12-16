@@ -533,9 +533,15 @@ end) and **Table 2** (browser and screen-reader combinations with versions,
 automated tools and run dates, manual methods, test data, exclusions, blocked
 pages). Page 2 ends "Prepared by AllScreens Accessibility." with the preparer and
 second reviewer, named and dated. Those facts live in
-`a11y-audit/report-info.json`. The first `npx bt-a11y report` writes a blank
-copy; the PDF isn't built until every field is filled in, so a blank never
-prints. The markdown reports are still written.
+`a11y-audit/report-info.json`. You don't have to write it by hand: when
+`npx bt-a11y report` runs in a terminal and a field is blank or invalid, it asks
+for just those fields, with suggested answers where the toolkit knows them
+(testing dates from the scan runs, the site's address, which assistive
+technology was used, this Mac's macOS and Chrome versions, your git name).
+Answers are saved as you go. To fill them in earlier, or change them, choose
+**Report details for the PDF** from the `npx bt-a11y` menu. The PDF isn't built
+until every field is filled in, so a blank never prints. The markdown reports
+are still written.
 
 ```json
 {
