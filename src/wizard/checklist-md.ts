@@ -675,7 +675,7 @@ export interface ParsedChecklist {
   screenMarks: ScreenMark[];
   other: OtherFinding[];
   /** Screens a tester added to the checklist ("> **Added by tester:** …" under the heading), per platform. */
-  addedScreens: Array<{ target: AuditTarget; name: string }>;
+  addedScreens: Array<{ target: AuditTarget; name: string; url?: string }>;
   /** The "# Tester notes" section: notes for the whole audit, shown on every page of the checklist app; kept on regenerate. */
   notes: string;
   /** Raw text of the "Other findings" section below the instructions, kept on regenerate. */
@@ -704,9 +704,9 @@ const ADDED_GROUP = "Added by tester";
 /** The audit's screens plus the ones testers added in checklist.md, which then get the standard screen checks. */
 export function withAddedScreens(screens: ScreenInfo[], checklist: ParsedChecklist): ScreenInfo[] {
   const out = [...screens];
-  for (const { target, name } of checklist.addedScreens) {
+  for (const { target, name, url } of checklist.addedScreens) {
     const kind = target === "web" ? "web" : "mobile";
-    if (!out.some((s) => s.kind === kind && s.name.toLowerCase() === name.toLowerCase())) out.push({ name, kind, group: ADDED_GROUP });
+    if (!out.some((s) => s.kind === kind && s.name.toLowerCase() === name.toLowerCase())) out.push({ name, kind, group: ADDED_GROUP, ...(url ? { url } : {}) });
   }
   return out;
 }
@@ -734,6 +734,7 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
   let partTarget: AuditTarget | undefined;
   /** Current "### Login" heading in the screen-by-screen layout. */
   let screenHeading: string | undefined;
+  let screenUrl: string | undefined;
   let section = "";
   let itemId: string | undefined;
   let lastRow: ChecklistRow | undefined;
@@ -810,6 +811,7 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
       // "### Login" is a screen heading inside a pass (lines are checks).
       itemId = id;
       screenHeading = undefined;
+      screenUrl = undefined;
       if (!id) {
         const heading = parseScreenHeading(line.slice(4).trim().replace(/^\*\*(.+)\*\*$/, "$1"), knownScreens);
         screenHeading = heading.screen;
@@ -820,10 +822,15 @@ export function parseChecklist(md: string, knownScreens: string[] = []): ParsedC
     }
     if (!itemId && screenHeading === undefined) return;
 
+    // The "*… · https://… *" line under a screen heading: kept for a tester-added screen's link.
+    if (screenHeading !== undefined && /^\*[^*].*\*$/.test(line)) {
+      screenUrl = line.slice(1, -1).split(" · ").find((p) => /^https?:\/\/\S+$/.test(p));
+      return;
+    }
     if (screenHeading !== undefined && partTarget && !isAppWideHeading(screenHeading) && ADDED_SCREEN_RE.test(line)) {
       const target = partTarget;
       const name = screenHeading;
-      if (!result.addedScreens.some((a) => a.target === target && a.name === name)) result.addedScreens.push({ target, name });
+      if (!result.addedScreens.some((a) => a.target === target && a.name === name)) result.addedScreens.push({ target, name, ...(screenUrl ? { url: screenUrl } : {}) });
       return;
     }
     const capturedLine = screenHeading !== undefined && partTarget ? /^>\s*\*\*Captured:?\*\*:?\s*(.*)$/i.exec(line) : null;

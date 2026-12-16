@@ -17,7 +17,7 @@ interface Doc {
   other: { dirty: boolean; entries: Array<{ item?: { platforms: string[]; screen: string; wcag: string; text: string; severity: string; component?: string; details?: Record<string, string> } }> };
 }
 const ui = new Function(`${core}; return { parseDoc, serialize, screenStatus, answerDiff, addPage, removePage };`)() as {
-  addPage(text: string, name: string, platforms: string[]): { text?: string; name?: string; error?: string };
+  addPage(text: string, name: string, platforms: string[], link?: string): { text?: string; name?: string; error?: string; field?: string };
   removePage(text: string, name: string): string;
   answerDiff(a: Doc, b: Doc): { changed: number; answeredA: number; answeredB: number; sameTitle: boolean };
   parseDoc(text: string): Doc;
@@ -369,6 +369,29 @@ describe("checklist GUI — added screens", () => {
       issues: [{ text: "Tabs not announced as tabs", severity: "high" }],
     });
     expect(parseChecklist(regenerated).addedScreens).toHaveLength(2);
+  });
+
+  it("adds an optional link as the screen's find-it line, and keeps it when the CLI regenerates", () => {
+    expect(ui.addPage(md, "Nav bar", ["ios"], "not a link").error).toMatch(/https/);
+    const text = ui.addPage(md, "Nav bar", ["ios", "android"], " https://example.com/nav ").text!;
+    expect(text).toContain("### Nav bar\n\n*https://example.com/nav*\n\n> **Added by tester:**");
+    const doc = ui.parseDoc(text);
+    expect(ui.serialize(doc)).toBe(text);
+    const parsed = parseChecklist(text);
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.addedScreens).toEqual([
+      { target: "ios", name: "Nav bar", url: "https://example.com/nav" },
+      { target: "android", name: "Nav bar", url: "https://example.com/nav" },
+    ]);
+    const regenerated = renderChecklist({
+      projectName: "Demo",
+      targetLevel: "AA",
+      groups: planChecklist(withAddedScreens(screens, parsed), ["ios", "android"], "AA"),
+      runs,
+      previous: parsed,
+    });
+    expect(regenerated).toContain("### Nav bar\n\n*https://example.com/nav*\n\n> **Added by tester:**");
+    expect(ui.removePage(text, "Nav bar")).toBe(md);
   });
 
   it("removes only added screens, on every platform", () => {
