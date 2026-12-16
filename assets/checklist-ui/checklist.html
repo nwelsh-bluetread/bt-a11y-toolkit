@@ -947,7 +947,7 @@ if (location.protocol.startsWith('http') && window.WebSocket) {
           handler = fn;
           onmessage.set.call(this, typeof fn !== 'function' ? fn : e => {
             if (e.data === 'reload' && (doc || Date.now() - lastWriteAt < OWN_WRITE_MS)) {
-              if (doc && !document.activeElement?.matches('input[type=text], textarea')) reloadIfChanged();
+              if (doc && !document.activeElement?.matches('input:not([type=checkbox]):not([type=file]), textarea, select')) reloadIfChanged();
               return;
             }
             fn.call(this, e);
