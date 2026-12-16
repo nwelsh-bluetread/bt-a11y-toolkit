@@ -301,10 +301,10 @@ export function render(data, part = 'summary') {
   const RESULT_TEXT = { pass: '✓ Passed under stated conditions', fail: 'Failed', na: 'Not applicable', 'platform-na': 'Not applicable', 'not-verified': 'Untested', blocked: 'Blocked' };
   const resultCell = (id, c) => {
     const r = results?.[id];
-    if (c) return `<span class="result result-fail">Failed</span>${badge(c.severity)}<span class="ref-n">${plural(c.n, 'finding')}${r?.note ? ` · ${esc(r.note)}` : ''}</span>`;
+    if (c) return `<span class="result-tags"><span class="result result-fail">Failed</span>${badge(c.severity)}<span class="ref-n">${plural(c.n, 'finding')}${r?.note ? ` · ${esc(r.note)}` : ''}</span></span>`;
     if (!r || r.result === 'fail') return '<span class="muted">—</span>';
     const why = r.result === 'platform-na' ? "Doesn't apply to native apps" : r.result === 'na' ? (r.reason || 'Testers marked it not applicable').replace(/ in the app$/, '') : r.result === 'blocked' ? (r.reason ?? '').replace(/^Blocked: /, 'On ') : r.note;
-    return `<span class="result result-${r.result}">${RESULT_TEXT[r.result]}</span>${why ? `<span class="ref-n">${esc(why)}</span>` : ''}`;
+    return `<span class="result-tags"><span class="result result-${r.result}">${RESULT_TEXT[r.result]}</span>${why ? `<span class="ref-n">${esc(why)}</span>` : ''}</span>`;
   };
   const conf = data.conformance;
   // Every criterion at the target level and below (55 for AA), from the per-level results.
@@ -842,6 +842,9 @@ tbody th[scope="row"] { text-align: left; font-weight: 700; }
 .result-blocked { color: var(--ink); border: 1px dashed var(--ink); }
 .result-fail { color: var(--critical-fg); border-color: var(--critical-fg); }
 .ref .ref-n { white-space: normal; }
+/* Result tags wrap in a narrow column: keep space between them across and down. */
+.result-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.result-tags .result, .result-tags .badge { margin: 0; }
 /* .card.keep outranks .card.wide's break-inside: auto, so a wide card marked keep never splits. */
 .keep, .card.keep { break-inside: avoid; }
 h2 { break-after: avoid; }
