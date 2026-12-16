@@ -664,12 +664,13 @@ export function render(data, part = 'summary') {
   </div>
   ${scopePage}
   ${retestPage}
+  ${st && severityCard ? `<div class="page-break">${severityCard}</div>` : ''}
 
-  <h2${st ? ' class="page-break"' : ''}>Results by <em>principle</em></h2>
+  <h2${st && !severityCard ? ' class="page-break"' : ''}>Results by <em>principle</em></h2>
   ${st ? `<p class="ref-intro">WCAG groups its criteria under four principles, known as POUR:</p>${pourList}` : ''}
   <div class="grid">${PRINCIPLES.map(principleCard).join('')}</div>
   ${inferredUsed ? '<p class="fine">* Criterion not mapped by the source tool; assigned by the reviewer.</p>' : ''}
-  ${severityCard}
+  ${st ? '' : severityCard}
   ${platformSection}
 
   <h2>Detailed results</h2>
